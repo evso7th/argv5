@@ -7,10 +7,8 @@
 /out/
 /.firebase/
 
-# Temporary exclusion for phased GitHub push (Step 4: Batch C opened)
+# Chat screenshots uploaded in AI Studio
 /public/assets/aistudio/
-/public/assets/guitars_hords_samples/
-/public/assets/music/sparkles/
 
 # Production build
 /build
