@@ -1,0 +1,34 @@
+{
+  "placeholderImages": [
+    {
+      "id": "cover-ambient",
+      "description": "Ambient Flow Cover",
+      "imageUrl": "https://picsum.photos/seed/123/600/600",
+      "imageHint": "ambient nebula"
+    },
+    {
+      "id": "cover-blues",
+      "description": "Blues Session Cover",
+      "imageUrl": "https://picsum.photos/seed/456/600/600",
+      "imageHint": "blues guitar"
+    },
+    {
+      "id": "cover-trance",
+      "description": "Trance Energy Cover",
+      "imageUrl": "https://picsum.photos/seed/789/600/600",
+      "imageHint": "electronic pulse"
+    },
+    {
+      "id": "cover-reggae",
+      "description": "Reggae Spirit Cover",
+      "imageUrl": "https://picsum.photos/seed/101/600/600",
+      "imageHint": "reggae roots"
+    },
+    {
+      "id": "cover-foundry",
+      "description": "Industrial Foundry Cover",
+      "imageUrl": "https://picsum.photos/seed/202/600/600",
+      "imageHint": "industrial texture"
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+
+[
+  {
+    "id": "seed-neuro",
+    "name": "NEURO DEFAULT",
+    "values": {
+      "master": 0.85,
+      "bass": 0.5,
+      "melody": 0.5,
+      "accompaniment": 0.5,
+      "pianoAccompaniment": 0.5,
+      "harmony": 0.5,
+      "sparkles": 0.5,
+      "sfx": 0.5,
+      "drums": 0.5
+    },
+    "genre": "psybient"
+  },
+  {
+    "id": "seed-ambient",
+    "name": "SLOW FUSION DEFAULT",
+    "values": {
+      "master": 0.85,
+      "bass": 0.5,
+      "melody": 0.5,
+      "accompaniment": 0.5,
+      "pianoAccompaniment": 0.5,
+      "harmony": 0.5,
+      "sparkles": 0.5,
+      "sfx": 0.5,
+      "drums": 0.5
+    },
+    "genre": "ambient"
+  },
+  {
+    "id": "seed-foundry",
+    "name": "DARK TRANCE DEFAULT",
+    "values": {
+      "master": 0.85,
+      "bass": 0.5,
+      "melody": 0.5,
+      "accompaniment": 0.5,
+      "pianoAccompaniment": 0.3,
+      "harmony": 0.5,
+      "sparkles": 0.5,
+      "sfx": 0.5,
+      "drums": 0.5
+    },
+    "genre": "foundry"
+  },
+  {
+    "id": "seed-blues",
+    "name": "CAFE BLUES DEFAULT",
+    "values": {
+      "master": 0.85,
+      "bass": 0.5,
+      "melody": 0.5,
+      "accompaniment": 0.5,
+      "pianoAccompaniment": 0.5,
+      "harmony": 0.5,
+      "sparkles": 0.5,
+      "sfx": 0.5,
+      "drums": 0.5
+    },
+    "genre": "blues"
+  },
+  {
+    "id": "seed-cyber-blues",
+    "name": "CYBER BLUES DEFAULT",
+    "values": {
+      "master": 0.85,
+      "bass": 0.5,
+      "melody": 0.5,
+      "accompaniment": 0.5,
+      "pianoAccompaniment": 0.5,
+      "harmony": 0.5,
+      "sparkles": 0.5,
+      "sfx": 0.5,
+      "drums": 0.5
+    },
+    "genre": "cyber_blues"
+  },
+  {
+    "id": "seed-reggae",
+    "name": "ROOT REGGEE DEFAULT",
+    "values": {
+      "master": 0.85,
+      "bass": 0.5,
+      "melody": 0.5,
+      "accompaniment": 0.5,
+      "pianoAccompaniment": 0.5,
+      "harmony": 0.5,
+      "sparkles": 0.5,
+      "sfx": 0.5,
+      "drums": 0.5
+    },
+    "genre": "reggae"
+  }
+]
