@@ -7,9 +7,8 @@
 /out/
 /.firebase/
 
-# Temporary exclusion for phased GitHub push (Step 3: Batch B opened)
+# Temporary exclusion for phased GitHub push (Step 4: Batch C opened)
 /public/assets/aistudio/
-/public/assets/acoustic_guitar_samples/
 /public/assets/guitars_hords_samples/
 /public/assets/music/sparkles/
 
