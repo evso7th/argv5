@@ -9,6 +9,7 @@ import { buildMultiInstrument } from './instrument-factory';
 import { UNIFIED_V2_REGISTRY, V1_TO_V2_PRESET_MAP } from './presets-v2';
 import { BASS_PRESETS } from './bass-presets';
 import { normalizeEventType } from './music-theory';
+import { MIXER_SETTINGS } from './mixer-settings';
 import type { BlackGuitarSampler } from './black-guitar-sampler';
 import type { TelecasterGuitarSampler } from './telecaster-guitar-sampler';
 import type { DarkTelecasterSampler } from './dark-telecaster-sampler';
@@ -50,7 +51,9 @@ export class MelodySynthManagerV2 {
 
         this.preamp = this.audioContext.createGain();
         // #ЗАЧЕМ: Тонкая настройка начальной громкости.
-        this.preamp.gain.value = 0.5;
+        this.preamp.gain.value = this.partName === 'bass'
+            ? MIXER_SETTINGS.sources.bass
+            : MIXER_SETTINGS.sources.melodySynth;
         this.preamp.connect(this.destination);
     }
 

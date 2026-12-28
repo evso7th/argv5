@@ -110,8 +110,8 @@ export class DarkFoundryBrain {
         return (epoch + startOffset) % totalBars;
     }
 
-    private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): void {
-        if (!this.useHeritage || this.cloudAxioms.length === 0) return;
+    private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): number | undefined {
+        if (!this.useHeritage || this.cloudAxioms.length === 0) return undefined;
 
         const poolToUse = this.cloudAxioms.filter(ax => ax && ax.ignored !== true);
         let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
@@ -140,7 +140,7 @@ export class DarkFoundryBrain {
                 if (selected) {
                     this.sessionAxiomHistory.push(selected.id);
                     this.currentTrackName = selected.compositionId;
-                    this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
+                    this.currentNativeRoot = keyToMidiRoot(selected.nativeKey ?? selected.key);
                     this.currentPreferredInstrument = selected.preferredInstrument || null;
                     
                     const cid = normalizeStr(selected.compositionId);
@@ -157,16 +157,20 @@ export class DarkFoundryBrain {
                     }));
 
                     this.currentAxiomMaxTick = actualBars * TICKS_PER_BAR;
-                    this.soloistBusyUntilBar = epoch + 4; 
+                    this.soloistBusyUntilBar = epoch + 4;
+                    const rawBpm = Number(selected.nativeBpm ?? selected.bpm);
+                    return isFinite(rawBpm) && rawBpm > 0 ? rawBpm : undefined;
                 }
             }
         }
+        return undefined;
     }
 
     public generateBar(epoch: number, currentChord: GhostChord, navInfo: NavigationInfo, dna: SuiteDNA, hints: InstrumentHints): any {
         const tension = dna.tensionMap?.[epoch] ?? 0.5;
         const profile = getFoundryStyleProfile(this.mood);
-        if (epoch >= this.soloistBusyUntilBar) this.selectNextAxiom(navInfo, dna, epoch);
+        let newBpm: number | undefined;
+        if (epoch >= this.soloistBusyUntilBar) newBpm = this.selectNextAxiom(navInfo, dna, epoch);
 
         // Следуем за реальной гармонической сеткой (не замораживаем на одном currentNativeRoot).
         const resChord = { ...currentChord };
@@ -268,6 +272,7 @@ export class DarkFoundryBrain {
             events: finalEvents,
             tension,
             trackName: this.currentTrackName,
+            newBpm,
             instrumentOverrides,
             activeAxioms: { ensemble: profile.label }
         };

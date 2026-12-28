@@ -1,14 +1,9 @@
 /**
- * @fileOverview Psybient / Neurospace Style Profiles V1.0
- * #ЗАЧЕМ: Превращает Нейроспейс из плоского «эмбиента с бочкой» в живой, грувовый
- *         и мелодичный псайбиент/даб-техно, где каждое настроение звучит по-своему.
- *
- * Расклад по 5 активным настроениям:
- * - dreamy      -> Carbon Based Lifeforms / Suduaya (парящие арпеджио, мягкий даб-пульс)
- * - melancholic -> Zero Cult (глубокий мелодичный минор, прог-даб, поющие фразы)
- * - calm        -> Deepchord / Echospace / Fluxion (аналоговый даб-техно, хвостатые стэбы, саб)
- * - joyful      -> Claro Intelecto (собранный детройт-даб-грув, романтичная синт-мелодика)
- * - dark        -> Kalya Scintilla + Monolake (тяжёлый саб/half-time + кристальные полиритмы)
+ * @fileOverview Psybient / Neurospace Style Profiles V2.0 — "Way Down Electro-Groove".
+ * #ЗАЧЕМ: Переводит Нейроспейс в кинематографичный, упругий и просторный электро-грув
+ *         в духе Yello — "Way Down" (Point, 2020): чёткий синкопированный грув вместо
+ *         ровного 4x4, резинистый бас с паузами, хлёсткие аналоговые стэбы с эхом,
+ *         пузырящиеся арпеджио, стерео-перкуссия и воздух между нотами.
  */
 
 import type { FractalEvent, GhostChord, Mood } from '@/types/music';
@@ -20,14 +15,14 @@ export type PsybientStyleId = 'cbl_suduaya' | 'zero_cult' | 'deepchord_fluxion' 
 export interface PsybientStyleProfile {
   id: PsybientStyleId;
   label: string;
-  /** Потолок мелодии (MIDI), чтобы «парящие» линии не резались на B4. */
+  /** Потолок мелодии (MIDI). */
   melodyCeiling: number;
   melodyFloor: number;
   /** Насколько бережно сохраняем ноты аксиом аккомпанемента (1 - доля отсеивания). */
   accompKeepProb: number;
   /** Вероятность, что такт аккомпанемента вообще активен. */
   accompBarChance: number;
-  /** Вероятность схлопнуть аккорд в одну ноту (было жёсткие 0.85). */
+  /** Вероятность схлопнуть аккорд в одну ноту. */
   monoCollapseChance: number;
   /** Вероятность активации harmony-слоя в такте. */
   harmonyChance: number;
@@ -54,133 +49,133 @@ const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(ma
 const STYLE_PROFILES: Record<PsybientStyleId, PsybientStyleProfile> = {
   cbl_suduaya: {
     id: 'cbl_suduaya',
-    label: 'CBL / Suduaya',
-    melodyCeiling: 81, // A5 — кристальный воздух
-    melodyFloor: 55,
-    accompKeepProb: 0.78,
-    accompBarChance: 0.90,
-    monoCollapseChance: 0.20,
-    harmonyChance: 0.65,
-    harmonyWeight: 0.56,
-    harmonyTimbres: ['synth_ambient_pad_lush', 'synth', 'ep_rhodes'],
+    label: 'Way Down Velvet',
+    melodyCeiling: 79,
+    melodyFloor: 50,
+    accompKeepProb: 0.68,
+    accompBarChance: 0.84,
+    monoCollapseChance: 0.25,
+    harmonyChance: 0.48,
+    harmonyWeight: 0.48,
+    harmonyTimbres: ['ep_rhodes', 'synth_ambient_pad_lush', 'synth'],
     melodyDefaultTimbre: 'synth',
     melodyPeakTimbre: 'guitar_shineOn',
-    melodyAttack: 0.04,
-    melodyRelease: 1.9,
+    melodyAttack: 0.015,
+    melodyRelease: 1.1,
     bassStyle: 'dub_pulse',
     drumStyle: 'soft_dub',
-    kickSample: 'drum_kick_soft',
-    altKickSample: 'drum_kick_reverb',
+    kickSample: 'drum_kick_reso',
+    altKickSample: 'drum_kick_pd20',
     hatClosedSample: 'drum_25693__walter_odington__hackney-hat-1',
     hatOpenSample: 'drum_open_hh_top2',
-    dubStabChance: 0.55,
-    arpDensity: 0.80,
+    dubStabChance: 0.78,
+    arpDensity: 0.78,
     mutationPool: ['none', 'none', 'jitter'],
-    swingTicks: 0.08,
+    swingTicks: 0.14,
   },
   zero_cult: {
     id: 'zero_cult',
-    label: 'Zero Cult',
-    melodyCeiling: 79, // G5 — выразительный мелодический верх
-    melodyFloor: 52,
-    accompKeepProb: 0.72,
-    accompBarChance: 0.88,
-    monoCollapseChance: 0.25,
-    harmonyChance: 0.72,
-    harmonyWeight: 0.60,
-    harmonyTimbres: ['synth_ambient_pad_lush', 'violin', 'synth'],
+    label: 'Way Down Midnight',
+    melodyCeiling: 76,
+    melodyFloor: 48,
+    accompKeepProb: 0.66,
+    accompBarChance: 0.82,
+    monoCollapseChance: 0.30,
+    harmonyChance: 0.50,
+    harmonyWeight: 0.50,
+    harmonyTimbres: ['ep_rhodes', 'violin', 'synth'],
     melodyDefaultTimbre: 'guitar_shineOn',
     melodyPeakTimbre: 'guitar_shineOn',
-    melodyAttack: 0.02,
-    melodyRelease: 2.2,
+    melodyAttack: 0.012,
+    melodyRelease: 1.25,
     bassStyle: 'melodic_prog',
     drumStyle: 'prog_dub',
     kickSample: 'drum_kick_reso',
     altKickSample: 'drum_kick_pd20',
     hatClosedSample: 'drum_closed_hi_hat_ghost',
     hatOpenSample: 'drum_open_hh_top2',
-    dubStabChance: 0.62,
-    arpDensity: 0.65,
-    mutationPool: ['none', 'inversion', 'none'],
-    swingTicks: 0.04,
+    dubStabChance: 0.80,
+    arpDensity: 0.72,
+    mutationPool: ['none', 'inversion', 'jitter'],
+    swingTicks: 0.12,
   },
   deepchord_fluxion: {
     id: 'deepchord_fluxion',
-    label: 'Deepchord / Fluxion',
-    melodyCeiling: 76, // E5 — тёплая аналоговая середина
-    melodyFloor: 50,
-    accompKeepProb: 0.66,
-    accompBarChance: 0.86,
-    monoCollapseChance: 0.18,
-    harmonyChance: 0.82,
-    harmonyWeight: 0.62,
-    harmonyTimbres: ['synth_ambient_pad_lush', 'organ_soft_jazz', 'ep_rhodes'],
+    label: 'Way Down Noir',
+    melodyCeiling: 74,
+    melodyFloor: 46,
+    accompKeepProb: 0.62,
+    accompBarChance: 0.80,
+    monoCollapseChance: 0.25,
+    harmonyChance: 0.52,
+    harmonyWeight: 0.50,
+    harmonyTimbres: ['ep_rhodes', 'synth_ambient_pad_lush', 'organ_soft_jazz'],
     melodyDefaultTimbre: 'ep_rhodes',
     melodyPeakTimbre: 'synth',
-    melodyAttack: 0.08,
-    melodyRelease: 2.4,
+    melodyAttack: 0.018,
+    melodyRelease: 1.2,
     bassStyle: 'deep_sub',
     drumStyle: 'dub_techno',
-    kickSample: 'drum_kick_soft',
-    altKickSample: 'drum_kick_reso',
+    kickSample: 'drum_kick_reso',
+    altKickSample: 'drum_kick_quality',
     hatClosedSample: 'drum_25688__walter_odington__brushed-bell-hat',
     hatOpenSample: 'drum_open_hh_top2',
-    dubStabChance: 0.85,
-    arpDensity: 0.45,
+    dubStabChance: 0.88,
+    arpDensity: 0.68,
     mutationPool: ['none', 'none', 'jitter'],
-    swingTicks: 0.10,
+    swingTicks: 0.16,
   },
   claro_detroit: {
     id: 'claro_detroit',
-    label: 'Claro Intelecto',
-    melodyCeiling: 81, // A5 — романтичные детройт-темы
-    melodyFloor: 55,
-    accompKeepProb: 0.80,
-    accompBarChance: 0.92,
-    monoCollapseChance: 0.15,
-    harmonyChance: 0.70,
-    harmonyWeight: 0.58,
-    harmonyTimbres: ['ep_rhodes', 'synth', 'synth_ambient_pad_lush'],
+    label: 'Way Down Bounce',
+    melodyCeiling: 79,
+    melodyFloor: 52,
+    accompKeepProb: 0.72,
+    accompBarChance: 0.88,
+    monoCollapseChance: 0.20,
+    harmonyChance: 0.46,
+    harmonyWeight: 0.48,
+    harmonyTimbres: ['ep_rhodes', 'synth', 'guitarChords'],
     melodyDefaultTimbre: 'synth',
     melodyPeakTimbre: 'ep_rhodes',
-    melodyAttack: 0.015,
-    melodyRelease: 1.4,
+    melodyAttack: 0.010,
+    melodyRelease: 0.85,
     bassStyle: 'detroit_bounce',
     drumStyle: 'detroit_dub',
     kickSample: 'drum_kick_reso',
     altKickSample: 'drum_kick_pd23',
     hatClosedSample: 'drum_25693__walter_odington__hackney-hat-1',
     hatOpenSample: 'drum_open_hh_top2',
-    dubStabChance: 0.72,
-    arpDensity: 0.72,
+    dubStabChance: 0.85,
+    arpDensity: 0.84,
     mutationPool: ['none', 'jitter', 'inversion'],
-    swingTicks: 0.12,
+    swingTicks: 0.16,
   },
   kalya_monolake: {
     id: 'kalya_monolake',
-    label: 'Kalya Scintilla / Monolake',
-    melodyCeiling: 77, // F5 — кинематографичная глубина без визга
-    melodyFloor: 48,
-    accompKeepProb: 0.68,
-    accompBarChance: 0.82,
-    monoCollapseChance: 0.30,
-    harmonyChance: 0.68,
-    harmonyWeight: 0.64,
-    harmonyTimbres: ['violin', 'synth_ambient_pad_lush', 'synth'],
+    label: 'Way Down Shadow',
+    melodyCeiling: 76,
+    melodyFloor: 46,
+    accompKeepProb: 0.60,
+    accompBarChance: 0.78,
+    monoCollapseChance: 0.35,
+    harmonyChance: 0.42,
+    harmonyWeight: 0.52,
+    harmonyTimbres: ['violin', 'ep_rhodes', 'synth'],
     melodyDefaultTimbre: 'synth',
     melodyPeakTimbre: 'guitar_muffLead',
-    melodyAttack: 0.015,
-    melodyRelease: 1.7,
+    melodyAttack: 0.010,
+    melodyRelease: 0.95,
     bassStyle: 'kalya_sub',
     drumStyle: 'kalya_monolake',
     kickSample: 'drum_kick_reso',
     altKickSample: 'drum_kick_quality',
     hatClosedSample: 'drum_25687__walter_odington__blip-hat',
     hatOpenSample: 'drum_25688__walter_odington__brushed-bell-hat',
-    dubStabChance: 0.58,
-    arpDensity: 0.55,
+    dubStabChance: 0.75,
+    arpDensity: 0.66,
     mutationPool: ['none', 'inversion', 'jitter'],
-    swingTicks: 0.05,
+    swingTicks: 0.10,
   },
 };
 
@@ -281,89 +276,67 @@ export function renderPsybientDrums(
     });
   };
 
-  if (profile.drumStyle === 'soft_dub') {
-    // CBL / Suduaya: мягкая бочка + воздушные хэты + дабовый ghost-клик
-    const kickTicks = tension < 0.35 ? [0, 6] : [0, 3, 6, 9];
-    kickTicks.forEach(t => pushKick(t, t === 0 ? 0.92 : 0.80));
-    if (tension > 0.32) pushSnare(barIn4 === 3 ? 9 : 6, 0.46 + tension * 0.18);
-    // off-beat дышащие хэты
-    [1.5, 4.5, 7.5, 10.5].forEach((t, i) => pushHat(t + (i % 2 ? swingBeat : 0), 0.40 + tension * 0.16, i === 3 && tension > 0.55, i % 2 ? 0.22 : -0.22));
-    // тонкая сетка 16-х на пиках
-    if (tension > 0.52) {
-      [0.75, 3.75, 6.75, 9.75].forEach((t, i) => {
-        if (seededRand(seed + epoch, 10 + i) < 0.65) pushHat(t, 0.24, false, i % 2 ? -0.35 : 0.35);
-      });
-    }
+  const isAirBreak = barIn8 === 7 && tension < 0.58;
+
+  if (isAirBreak) {
+    // Кинематографичный «провал» перед новой фразой — только воздух, хэт и стерео-перкуссия.
+    pushSnare(6, 0.52, 'drum_snare_off');
+    [1.5, 4.5, 7.5, 10.5].forEach((t, i) => pushHat(t + (i % 2 ? swingBeat : 0), 0.34, i === 3, i % 2 ? 0.32 : -0.32));
+  } else if (profile.drumStyle === 'soft_dub') {
+    // Way Down Velvet: пружинистая синкопа вместо ровного 4x4 + скинковый бэкбит
+    [0, 7.5].forEach(t => pushKick(t, t === 0 ? 0.98 : 0.84));
+    if (barIn4 % 2 === 1 && tension > 0.38) pushKick(4.5, 0.72);
+    [3, 9].forEach(t => pushSnare(t, 0.58 + tension * 0.16, t === 3 ? 'drum_snare' : 'drum_snare_off'));
+    [1.5, 4.5, 7.5, 10.5].forEach((t, i) => pushHat(t + (i % 2 ? swingBeat : 0), 0.42 + tension * 0.14, i === 3 && tension > 0.45, i % 2 ? 0.28 : -0.28));
   } else if (profile.drumStyle === 'prog_dub') {
-    // Zero Cult: глубокий прогрессив-даб
-    [0, 3, 6, 9].forEach(t => pushKick(t, t === 0 || t === 6 ? 1.0 : 0.88));
-    [3, 9].forEach(t => pushSnare(t, 0.58 + tension * 0.22));
-    if (barIn4 === 3 && tension > 0.45) pushSnare(10.5, 0.42);
-    [1.5, 4.5, 7.5, 10.5].forEach((t, i) => pushHat(t, 0.48 + tension * 0.16, tension > 0.62 && i % 2 === 1, i % 2 ? 0.25 : -0.25));
-    [0, 3, 6, 9].forEach((t, i) => {
-      if (tension > 0.40) pushHat(t, 0.22, false, i % 2 ? -0.18 : 0.18);
-    });
+    // Way Down Midnight: ночной электро-шаг с упругим синкопированным пинком
+    [0, 4.5, 9].forEach(t => pushKick(t, t === 0 ? 1.02 : 0.86));
+    if (barIn4 === 3) pushKick(10.5, 0.68);
+    [3, 9].forEach(t => pushSnare(t, 0.66 + tension * 0.18));
+    if (barIn4 % 2 === 1) pushSnare(7.5, 0.34, 'drum_snare_ghost_note');
+    [1.5, 4.5, 7.5, 10.5].forEach((t, i) => pushHat(t + swingBeat, 0.46 + tension * 0.14, tension > 0.50 && i === 3, i % 2 ? 0.30 : -0.30));
   } else if (profile.drumStyle === 'dub_techno') {
-    // Deepchord / Fluxion: гипнотический тёплый даб-техно
-    [0, 3, 6, 9].forEach(t => pushKick(t, t === 0 ? 0.90 : 0.82));
-    // очень деликатный снейр/рим только для дыхания
-    if (tension > 0.42) pushSnare(9, 0.32 + tension * 0.12);
-    // off-beat щёточный хэт с лёгким свингом
+    // Way Down Noir: лаконичный качающий бэкбит с большим количеством воздуха
+    [0, 6].forEach(t => pushKick(t, t === 0 ? 0.96 : 0.84));
+    if (barIn4 % 2 === 1) pushKick(10.5, 0.72);
+    [3, 9].forEach(t => pushSnare(t, 0.56 + tension * 0.14, barIn4 % 2 === 0 ? 'drum_snare_off' : 'drum_snare'));
     [1.5, 4.5, 7.5, 10.5].forEach((t, i) => {
-      pushHat(t + swingBeat, 0.38 + tension * 0.14, i === 1 && tension > 0.50, i % 2 ? 0.3 : -0.3);
+      pushHat(t + (i % 2 ? swingBeat : 0), 0.38 + tension * 0.14, i === 1 && tension > 0.42, i % 2 ? 0.36 : -0.36);
     });
-    // редкие мерцающие 16-е штрихи (аналоговый шум/дыхание)
-    [2.25, 5.25, 8.25, 11.25].forEach((t, i) => {
-      if (seededRand(seed + epoch, 40 + i) < 0.42 + tension * 0.25) {
-        pushHat(t, 0.22, false, (i % 2 === 0 ? -0.45 : 0.45));
-      }
+    [2.25, 8.25].forEach((t, i) => {
+      if (seededRand(seed + epoch, 40 + i) < 0.52) pushHat(t, 0.24, false, i % 2 ? -0.45 : 0.45);
     });
   } else if (profile.drumStyle === 'detroit_dub') {
-    // Claro Intelecto: упругий детройт-техно грув с романтичным покачиванием
-    [0, 3, 6, 9].forEach(t => pushKick(t, t === 0 || t === 6 ? 1.04 : 0.92));
-    if (barIn4 === 3 && tension > 0.5) pushKick(10.5, 0.72);
-    [3, 9].forEach(t => pushSnare(t, 0.68 + tension * 0.2));
-    // классический плотный детройт-хэт: 8-е + свинг-открытые на слабых
+    // Way Down Bounce: задорный offbeat-кач (как skanking-пружина Yello)
+    [0, 4.5, 7.5].forEach(t => pushKick(t, t === 0 ? 1.04 : 0.88));
+    if (barIn4 % 2 === 1) pushKick(10.5, 0.76);
+    [3, 9].forEach(t => pushSnare(t, 0.72 + tension * 0.16));
     [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].forEach((t, i) => {
       const isOff = i % 2 === 1;
-      pushHat(t + (isOff ? swingBeat : 0), isOff ? 0.56 + tension * 0.14 : 0.30, isOff && (tension > 0.42 || i === 3 || i === 7), isOff ? 0.22 : -0.18);
+      pushHat(t + (isOff ? swingBeat : 0), isOff ? 0.54 + tension * 0.12 : 0.26, isOff && (i === 3 || i === 7), isOff ? 0.26 : -0.22);
     });
   } else {
-    // kalya_monolake: при низком/среднем tension — сухой полиритм Monolake;
-    // на пиках tension — тяжёлый half-time стомп Kalya Scintilla.
-    const isHeavyHalfTime = tension >= 0.58;
-    if (isHeavyHalfTime) {
-      [0, 7.5].forEach(t => pushKick(t, 1.12));
-      if (barIn4 % 2 === 1) pushKick(10.5, 0.85);
-      pushSnare(6, 0.88);
-      if (tension > 0.72 && barIn8 === 7) pushSnare(10.5, 0.52);
-    } else {
-      // Полиритмический каркас 3+3+2 (в 12-тиковой сетке: 0, 4.5, 9)
-      [0, 4.5, 9].forEach(t => pushKick(t, t === 0 ? 0.98 : 0.84));
-      pushSnare(6, 0.50 + tension * 0.2);
-    }
-    // Кристальные микро-полиритмы Monolake (5-шаговая петля поверх 4/4)
-    const polyTicks = [0, 2.4, 4.8, 7.2, 9.6];
-    polyTicks.forEach((t, i) => {
-      pushHat(t, 0.34 + (i % 2 === 0 ? 0.12 : 0) + tension * 0.12, false, (i % 2 === 0 ? -0.45 : 0.45));
+    // Way Down Shadow: тёмный кинематографичный электро-грув с чётким half-time качем
+    [0, 7.5].forEach(t => pushKick(t, t === 0 ? 1.06 : 0.88));
+    if (barIn4 % 2 === 1) pushKick(10.5, 0.82);
+    pushSnare(6, 0.78 + tension * 0.12);
+    if (tension > 0.55) pushSnare(10.5, 0.36, 'drum_snare_ghost_note');
+    [1.5, 3.75, 6, 8.25, 10.5].forEach((t, i) => {
+      pushHat(t + (i % 2 ? swingBeat * 0.5 : 0), 0.34 + (i % 2 === 0 ? 0.12 : 0) + tension * 0.10, i === 4 && barIn4 >= 2, i % 2 === 0 ? -0.42 : 0.42);
     });
-    // Открытый щёточный акцент в конце фразы
-    if (barIn4 >= 2) pushHat(10.5, 0.44, true, 0.32);
   }
 
-  // Пространственные микро-перкуссии (tube / perc / колокольчики из BLUES_KIT_CORE) — в грув и по панораме!
+  // Фирменные стерео-щелчки и перкуссионные детали в духе Бориса Бланка (разбросаны L/R, много воздуха)
   const loadedPerc = ['drum_perc-001', 'drum_perc-002', 'drum_perc-005', 'drum_perc-006', 'drum_perc-009', 'drum_perc-012'];
   const loadedTubes = ['drum_tube-001', 'drum_tube-003', 'drum_tube-004', 'drum_tube-009', 'drum_tube-011', 'drum_tube-014', 'drum_tube-015', 'drum_tube-016', 'drum_tube-019', 'drum_tube-020'];
-  const percSlots = profile.drumStyle === 'kalya_monolake'
-    ? [1.5, 3.6, 6.9, 8.4, 11.1]
-    : [1.5, 4.5, 7.5, 10.5];
+  const percSlots = [1.5, 4.5, 6.75, 10.5];
   percSlots.forEach((t, i) => {
-    if (seededRand(seed + epoch, 70 + i) < 0.48 + tension * 0.34) {
+    if (seededRand(seed + epoch, 70 + i) < 0.55 + tension * 0.25) {
       const rType = seededRand(seed + epoch, 90 + i);
       let sampleName: string;
-      if (rType > 0.84) {
+      if (rType > 0.78) {
         sampleName = i % 2 === 0 ? 'drum_cymbal_bell1' : 'drum_cymbal_bell2';
-      } else if (rType > 0.44) {
+      } else if (rType > 0.34) {
         sampleName = loadedTubes[calculateMusiNum(epoch + i, 17, seed, loadedTubes.length)];
       } else {
         sampleName = loadedPerc[calculateMusiNum(epoch + i, 23, seed, loadedPerc.length)];
@@ -371,30 +344,30 @@ export function renderPsybientDrums(
       events.push({
         type: sampleName as any,
         note: 60,
-        time: t * TICK_TO_BEAT,
+        time: (t + (i % 2 ? swingBeat * 0.5 : 0)) * TICK_TO_BEAT,
         duration: 0.14,
-        weight: 0.46 + seededRand(seed + epoch, 110 + i) * 0.24,
+        weight: 0.48 + seededRand(seed + epoch, 110 + i) * 0.20,
         technique: 'hit' as Technique,
         dynamics: 'mp' as Dynamics,
         phrasing: 'staccato' as Phrasing,
-        pan: (i % 2 === 0 ? -0.5 : 0.5),
+        pan: i % 2 === 0 ? -0.58 : 0.58,
       });
     }
   });
 
-  // Редкий кристальный акцент bell/cowbell для пространственной глубины
-  if (barIn4 === 3 && seededRand(seed + epoch, 131) < 0.65) {
-    const bellSample = profile.drumStyle === 'detroit_dub' ? 'drum_cowbell' : (barIn8 >= 4 ? 'drum_cymbal_bell2' : 'drum_cymbal_bell1');
+  // Игривый сухой акцент cowbell/bell в конце 4-тактовой фразы
+  if (barIn4 === 3 && seededRand(seed + epoch, 131) < 0.72) {
+    const bellSample = barIn8 % 2 === 0 ? 'drum_cowbell' : 'drum_cymbal_bell2';
     events.push({
       type: bellSample as any,
       note: 60,
       time: 9.75 * TICK_TO_BEAT,
-      duration: 0.20,
-      weight: 0.48 + tension * 0.12,
+      duration: 0.18,
+      weight: 0.50 + tension * 0.10,
       technique: 'hit' as Technique,
       dynamics: 'mp' as Dynamics,
       phrasing: 'staccato' as Phrasing,
-      pan: barIn8 >= 4 ? 0.42 : -0.42,
+      pan: barIn8 >= 4 ? 0.48 : -0.48,
     });
   }
 
@@ -420,71 +393,65 @@ export function renderPsybientBass(
   let steps: { t: number; iv: number; d: number; w: number; tech?: Technique }[];
 
   if (profile.bassStyle === 'dub_pulse') {
-    // CBL / Suduaya: мягкий «дышащий» даб-пульс на слабых долях + октава
+    // Way Down Velvet: резинистый синкопированный электро-бас с паузами
     steps = barIn4 % 2 === 0
       ? [
-          { t: 0, iv: 0, d: 1.9, w: 0.96, tech: 'swell' },
-          { t: 4.5, iv: 0, d: 1.2, w: 0.80, tech: 'pulse' },
-          { t: 6, iv: fifth, d: 1.8, w: 0.88, tech: 'pulse' },
-          { t: 10.5, iv: seventh, d: 1.1, w: 0.76, tech: 'pulse' },
+          { t: 0, iv: 0, d: 1.0, w: 0.98, tech: 'pulse' },
+          { t: 1.5, iv: 12, d: 0.65, w: 0.78, tech: 'pulse' },
+          { t: 4.5, iv: 0, d: 0.9, w: 0.86, tech: 'pulse' },
+          { t: 7.5, iv: fifth, d: 1.0, w: 0.92, tech: 'pulse' },
+          { t: 10.5, iv: seventh, d: 0.75, w: 0.82, tech: 'pulse' },
         ]
       : [
-          { t: 0, iv: 0, d: 1.8, w: 0.96, tech: 'swell' },
-          { t: 3, iv: third, d: 1.4, w: 0.82, tech: 'pulse' },
-          { t: 6, iv: 12, d: 1.2, w: 0.84, tech: 'pulse' },
-          { t: 9, iv: fifth, d: 1.8, w: 0.86, tech: 'pulse' },
+          { t: 0, iv: 0, d: 1.0, w: 0.98, tech: 'pulse' },
+          { t: 4.5, iv: third, d: 0.9, w: 0.84, tech: 'pulse' },
+          { t: 7.5, iv: 12, d: 0.75, w: 0.88, tech: 'pulse' },
+          { t: 9.75, iv: fifth, d: 0.7, w: 0.82, tech: 'pulse' },
         ];
   } else if (profile.bassStyle === 'melodic_prog') {
-    // Zero Cult: глубокий мелодичный прог-даб с движением по ступеням
+    // Way Down Midnight: упругий нуар-ход с хроматическим поворотом в 4-м такте
     steps = barIn4 === 3
       ? [
-          { t: 0, iv: 0, d: 1.4, w: 0.98, tech: 'pulse' },
-          { t: 1.5, iv: 0, d: 0.8, w: 0.72, tech: 'pulse' },
-          { t: 3, iv: seventh, d: 1.4, w: 0.86, tech: 'pulse' },
-          { t: 6, iv: fifth, d: 1.5, w: 0.90, tech: 'pulse' },
-          { t: 9, iv: third, d: 1.8, w: 0.86, tech: 'swell' },
+          { t: 0, iv: 0, d: 0.95, w: 1.0, tech: 'pulse' },
+          { t: 4.5, iv: seventh, d: 0.85, w: 0.88, tech: 'pulse' },
+          { t: 7.5, iv: 6, d: 0.85, w: 0.90, tech: 'pulse' },
+          { t: 9, iv: fifth, d: 0.9, w: 0.92, tech: 'pulse' },
+          { t: 10.5, iv: 3, d: 0.75, w: 0.82, tech: 'pulse' },
         ]
       : [
-          { t: 0, iv: 0, d: 1.3, w: 0.98, tech: 'pulse' },
-          { t: 1.5, iv: 12, d: 0.8, w: 0.74, tech: 'pulse' },
-          { t: 4.5, iv: fifth, d: 1.1, w: 0.84, tech: 'pulse' },
-          { t: 6, iv: 0, d: 1.4, w: 0.92, tech: 'pulse' },
-          { t: 9, iv: tension > 0.5 ? seventh : third, d: 1.6, w: 0.86, tech: 'pulse' },
+          { t: 0, iv: 0, d: 1.0, w: 1.0, tech: 'pulse' },
+          { t: 2.25, iv: 12, d: 0.6, w: 0.74, tech: 'pulse' },
+          { t: 4.5, iv: 0, d: 0.85, w: 0.88, tech: 'pulse' },
+          { t: 7.5, iv: fifth, d: 0.95, w: 0.92, tech: 'pulse' },
+          { t: 10.5, iv: seventh, d: 0.7, w: 0.82, tech: 'pulse' },
         ];
   } else if (profile.bassStyle === 'deep_sub') {
-    // Deepchord / Fluxion: длинный, обволакивающий даб-саб с паузами для хвостов аккордов
+    // Way Down Noir: лаконичный, глубоко дышащий саб под бочку
     steps = [
-      { t: 0, iv: 0, d: 2.8, w: 0.96, tech: 'swell' },
-      { t: 4.5, iv: 0, d: 1.2, w: 0.74, tech: 'swell' },
-      { t: 6, iv: barIn4 % 2 === 1 ? fifth : 0, d: 2.4, w: 0.88, tech: 'swell' },
-      { t: 10.5, iv: seventh, d: 1.1, w: 0.72, tech: 'swell' },
+      { t: 0, iv: 0, d: 1.4, w: 1.0, tech: 'pulse' },
+      { t: 4.5, iv: 0, d: 0.8, w: 0.78, tech: 'pulse' },
+      { t: 6, iv: barIn4 % 2 === 1 ? fifth : 0, d: 1.3, w: 0.90, tech: 'pulse' },
+      { t: 10.5, iv: seventh, d: 0.75, w: 0.82, tech: 'pulse' },
     ];
   } else if (profile.bassStyle === 'detroit_bounce') {
-    // Claro Intelecto: упругий детройтский бас-грув
+    // Way Down Bounce: прыгучий октавный грув
     steps = [
-      { t: 0, iv: 0, d: 1.1, w: 1.0, tech: 'pulse' },
-      { t: 1.5, iv: 12, d: 0.75, w: 0.80, tech: 'pulse' },
-      { t: 3, iv: fifth, d: 1.1, w: 0.88, tech: 'pulse' },
-      { t: 4.5, iv: 0, d: 0.75, w: 0.78, tech: 'pulse' },
-      { t: 6, iv: third, d: 1.1, w: 0.90, tech: 'pulse' },
-      { t: 7.5, iv: 12, d: 0.75, w: 0.82, tech: 'pulse' },
-      { t: 9, iv: seventh, d: 1.2, w: 0.92, tech: 'pulse' },
-      { t: 10.5, iv: fifth, d: 0.8, w: 0.80, tech: 'pulse' },
+      { t: 0, iv: 0, d: 0.85, w: 1.02, tech: 'pulse' },
+      { t: 1.5, iv: 12, d: 0.6, w: 0.80, tech: 'pulse' },
+      { t: 4.5, iv: 0, d: 0.75, w: 0.88, tech: 'pulse' },
+      { t: 6, iv: third, d: 0.75, w: 0.86, tech: 'pulse' },
+      { t: 7.5, iv: 12, d: 0.6, w: 0.84, tech: 'pulse' },
+      { t: 9, iv: fifth, d: 0.85, w: 0.94, tech: 'pulse' },
+      { t: 10.5, iv: seventh, d: 0.65, w: 0.84, tech: 'pulse' },
     ];
   } else {
-    // Kalya Scintilla / Monolake: глубокий мистический саб + синкопированные толчки
-    steps = tension >= 0.58
-      ? [
-          { t: 0, iv: 0, d: 2.6, w: 1.08, tech: 'swell' },
-          { t: 4.5, iv: 0, d: 1.0, w: 0.84, tech: 'pulse' },
-          { t: 7.5, iv: 6, d: 1.5, w: 0.94, tech: 'pulse' }, // мистический тритон на пике
-          { t: 10.5, iv: fifth, d: 1.1, w: 0.90, tech: 'pulse' },
-        ]
-      : [
-          { t: 0, iv: 0, d: 2.1, w: 1.0, tech: 'swell' },
-          { t: 4.5, iv: fifth, d: 1.3, w: 0.82, tech: 'pulse' },
-          { t: 9, iv: third, d: 1.6, w: 0.86, tech: 'pulse' },
-        ];
+    // Way Down Shadow: тяжёлый нуар-пульс с редким тритоном
+    steps = [
+      { t: 0, iv: 0, d: 1.45, w: 1.04, tech: 'pulse' },
+      { t: 4.5, iv: 0, d: 0.75, w: 0.82, tech: 'pulse' },
+      { t: 7.5, iv: barIn4 === 3 ? 6 : fifth, d: 1.1, w: 0.94, tech: 'pulse' },
+      { t: 10.5, iv: seventh, d: 0.8, w: 0.86, tech: 'pulse' },
+    ];
   }
 
   return steps.map(s => ({
@@ -492,13 +459,13 @@ export function renderPsybientBass(
     note: constrainBass(root + s.iv),
     time: s.t * TICK_TO_BEAT,
     duration: s.d * TICK_TO_BEAT,
-    weight: clamp(s.w * (0.9 + tension * 0.1), 0.65, 1.12),
+    weight: clamp(s.w * (0.9 + tension * 0.1), 0.70, 1.12),
     technique: (s.tech || 'pulse') as Technique,
     dynamics: (s.w >= 0.95 ? 'f' : 'mf') as Dynamics,
-    phrasing: (s.tech === 'swell' ? 'legato' : 'staccato') as Phrasing,
+    phrasing: 'staccato' as Phrasing,
     params: {
-      attack: s.tech === 'swell' ? 0.04 : 0.01,
-      release: s.tech === 'swell' ? 0.8 : 0.25,
+      attack: 0.008,
+      release: 0.24,
       psybientBassStyle: profile.bassStyle,
     },
   }));
@@ -521,31 +488,29 @@ export function renderDubChordStabs(
   const intervals = chord.chordType === 'minor' ? [0, 3, 7, 10] : [0, 4, 7, 11];
   const events: FractalEvent[] = [];
 
-  // Главный дабовый стэб на слабой доле (1.5 или 4.5 тика) + затухающие повторы через 2.25/4.5 тика (dotted 8th delay!)
-  const anchorTick = profile.drumStyle === 'dub_techno'
-    ? ((epoch % 2 === 0) ? 1.5 : 4.5)
-    : ((epoch % 2 === 0) ? 1.5 : 7.5);
-  const echoes = profile.drumStyle === 'dub_techno' ? [0, 2.25, 4.5] : [0, 2.25];
+  // Короткий, игривый аналоговый стэб на слабой доле + пинг-понг эхо (dotted 8th!)
+  const anchorTick = (epoch % 2 === 0) ? 1.5 : 4.5;
+  const echoes = [0, 2.25, 4.5];
 
   echoes.forEach((delay, echoIdx) => {
     const t = anchorTick + delay;
     if (t >= TICKS_PER_BAR - 0.5) return;
-    const decay = Math.pow(0.62, echoIdx);
+    const decay = Math.pow(0.58, echoIdx);
     const voicing = echoIdx === 0 ? intervals : intervals.slice(0, 3);
     voicing.forEach(iv => {
       events.push({
         type: 'accompaniment',
         note: wrapPsybientNote(root + iv, profile),
         time: t * TICK_TO_BEAT,
-        duration: (echoIdx === 0 ? 0.85 : 0.7) * TICK_TO_BEAT,
-        weight: clamp((0.50 + tension * 0.14) * decay, 0.22, 0.72),
+        duration: (echoIdx === 0 ? 0.48 : 0.36) * TICK_TO_BEAT,
+        weight: clamp((0.52 + tension * 0.14) * decay, 0.20, 0.72),
         technique: 'hit' as Technique,
         dynamics: echoIdx === 0 ? 'mf' : 'p',
-        phrasing: 'legato' as Phrasing,
-        pan: echoIdx % 2 === 0 ? -0.28 : 0.34,
+        phrasing: 'staccato' as Phrasing,
+        pan: echoIdx === 0 ? -0.45 : (echoIdx === 1 ? 0.48 : -0.32),
         params: {
-          attack: 0.018,
-          release: 0.9 + echoIdx * 0.35,
+          attack: 0.010,
+          release: 0.45 + echoIdx * 0.18,
           isDubStab: true,
           echoTap: echoIdx,
         },
@@ -557,8 +522,7 @@ export function renderDubChordStabs(
 }
 
 /**
- * Пространственное арпеджио (Carbon Based Lifeforms / Suduaya / Claro Intelecto / Monolake)
- * — работает поверх аккомпанемента или когда в аксиоме мало нот.
+ * Пузырящееся аналоговое арпеджио с эхо-переброской (в духе Yello / Бориса Бланка).
  */
 export function renderPsybientArpeggio(
   epoch: number,
@@ -569,29 +533,28 @@ export function renderPsybientArpeggio(
 ): FractalEvent[] {
   if (seededRand(seed + epoch, 307) > profile.arpDensity) return [];
   const root = chord.rootNote + 12;
-  const scale = chord.chordType === 'minor' ? [0, 3, 7, 10, 12, 14] : [0, 4, 7, 11, 12, 14];
-  const slots = profile.drumStyle === 'kalya_monolake'
-    ? [0, 2.4, 4.8, 7.2, 9.6]
-    : [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5];
-  const count = Math.max(2, Math.round(slots.length * clamp(0.35 + tension * 0.55, 0.35, 0.9)));
+  const scale = chord.chordType === 'minor' ? [0, 3, 7, 10, 12, 15] : [0, 4, 7, 11, 12, 14];
+  const slots = [0, 1.5, 2.25, 4.5, 6, 7.5, 8.25, 10.5];
+  const count = Math.max(3, Math.round(slots.length * clamp(0.45 + tension * 0.40, 0.45, 0.9)));
 
   const events: FractalEvent[] = [];
   for (let i = 0; i < count; i++) {
     const t = slots[(i + (epoch % 2)) % slots.length];
     const deg = scale[(i + epoch + calculateMusiNum(epoch, 19, seed, 3)) % scale.length];
+    const octavePop = (i % 4 === 3 && tension > 0.4) ? 12 : 0;
     events.push({
       type: 'pianoAccompaniment',
-      note: wrapPsybientNote(root + deg, profile),
+      note: wrapPsybientNote(root + deg + octavePop, profile),
       time: t * TICK_TO_BEAT,
-      duration: (profile.drumStyle === 'kalya_monolake' ? 0.55 : 0.9) * TICK_TO_BEAT,
-      weight: clamp(0.42 + (i % 2 === 0 ? 0.08 : 0) + tension * 0.12, 0.32, 0.70),
+      duration: 0.42 * TICK_TO_BEAT,
+      weight: clamp(0.40 + (i % 2 === 0 ? 0.10 : 0) + tension * 0.10, 0.30, 0.68),
       technique: 'hit' as Technique,
       dynamics: 'mp' as Dynamics,
-      phrasing: 'legato' as Phrasing,
-      pan: i % 2 === 0 ? -0.32 : 0.32,
+      phrasing: 'staccato' as Phrasing,
+      pan: i % 2 === 0 ? -0.42 : 0.42,
       params: {
-        attack: profile.drumStyle === 'kalya_monolake' ? 0.008 : 0.02,
-        release: profile.drumStyle === 'dub_techno' ? 1.4 : 0.95,
+        attack: 0.008,
+        release: 0.48,
         isPsybientArp: true,
       },
     });
@@ -600,7 +563,7 @@ export function renderPsybientArpeggio(
 }
 
 /**
- * Поющая мелодия-фолбэк, когда в аксиоме нет мелодии (или она пустая в данном такте).
+ * Лаконичный нуар-хук мелодии с выразительными паузами (в духе Yello "Way Down").
  */
 export function renderPsybientFallbackMelody(
   epoch: number,
@@ -610,24 +573,24 @@ export function renderPsybientFallbackMelody(
   seed: number
 ): FractalEvent[] {
   const root = chord.rootNote + 12;
-  const scale = chord.chordType === 'minor' ? [0, 3, 5, 7, 10, 12, 15] : [0, 2, 4, 7, 9, 11, 14];
-  const noteCount = tension < 0.35 ? 2 : (tension > 0.68 ? 4 : 3);
-  const slotSet = [0, 4.5, 6, 9];
+  const scale = chord.chordType === 'minor' ? [0, 3, 5, 7, 10, 12] : [0, 2, 4, 7, 9, 11];
+  const noteCount = tension < 0.35 ? 2 : (tension > 0.68 ? 3 : 2);
+  const slotSet = [0, 4.5, 9];
 
   const events: FractalEvent[] = [];
   for (let i = 0; i < noteCount; i++) {
     const idx = calculateMusiNum(epoch * 3 + i, 23, seed, scale.length);
     const t = slotSet[i % slotSet.length];
-    const durTicks = i === noteCount - 1 ? 3.2 : 2.2;
+    const durTicks = i === noteCount - 1 ? 2.0 : 1.1;
     events.push({
       type: 'melody',
       note: wrapPsybientNote(root + scale[idx], profile),
       time: t * TICK_TO_BEAT,
       duration: durTicks * TICK_TO_BEAT,
-      weight: clamp(0.74 + tension * 0.16, 0.70, 0.95),
-      technique: 'swell' as Technique,
+      weight: clamp(0.76 + tension * 0.14, 0.72, 0.94),
+      technique: 'pick' as Technique,
       dynamics: tension > 0.6 ? 'mf' : 'mp',
-      phrasing: 'legato' as Phrasing,
+      phrasing: 'staccato' as Phrasing,
       params: {
         attack: profile.melodyAttack,
         release: profile.melodyRelease,

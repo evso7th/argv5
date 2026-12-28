@@ -328,24 +328,148 @@ export function pickWeightedDeterministic<T>(options: { name?: T, value?: T, wei
     return (options[options.length - 1].name || options[options.length - 1].value) as T;
 }
 
-export function generateMarkovHarmony(totalBars: number, rootNote: number, seed: number, genre: string): GhostChord[] {
+export type NormalizedHeritageScale =
+    | 'minor'
+    | 'major'
+    | 'dorian'
+    | 'phrygian'
+    | 'mixolydian'
+    | 'lydian'
+    | 'harmonic_minor'
+    | 'blues';
+
+export function normalizeHeritageScale(scale?: string | null): NormalizedHeritageScale | null {
+    if (!scale) return null;
+    const s = String(scale).toLowerCase().trim();
+    if (!s) return null;
+    if (s.includes('harmonic')) return 'harmonic_minor';
+    if (s.includes('phryg')) return 'phrygian';
+    if (s.includes('dorian')) return 'dorian';
+    if (s.includes('mixo')) return 'mixolydian';
+    if (s.includes('lydian')) return 'lydian';
+    if (s.includes('blues')) return 'blues';
+    if (s.includes('maj') || s.includes('ionian')) return 'major';
+    if (s.includes('min') || s.includes('aeol')) return 'minor';
+    return null;
+}
+
+export function getHeritageHarmonyIntervals(scale?: string | null): number[] {
+    switch (normalizeHeritageScale(scale)) {
+        case 'major': return [0, 5, 7, 9, 2];
+        case 'dorian': return [0, 5, 7, 10, 3];
+        case 'phrygian': return [0, 1, 5, 7, 10];
+        case 'mixolydian': return [0, 5, 7, 10, 2];
+        case 'lydian': return [0, 2, 7, 9, 6];
+        case 'harmonic_minor': return [0, 5, 7, 8, 3];
+        case 'blues': return [0, 5, 7];
+        case 'minor':
+        default: return [0, 5, 7, 3, 10];
+    }
+}
+
+export function getChordTypeForInterval(rootInterval: number, scale?: string | null): 'minor' | 'major' {
+    const iv = ((rootInterval % 12) + 12) % 12;
+    const norm = normalizeHeritageScale(scale) || 'minor';
+    if (norm === 'major' || norm === 'lydian') {
+        return [0, 2, 5, 7, 6].includes(iv) && iv !== 2 ? 'major' : 'minor';
+    }
+    if (norm === 'mixolydian') {
+        return [0, 5, 10].includes(iv) ? 'major' : 'minor';
+    }
+    if (norm === 'dorian') {
+        return [3, 5, 10].includes(iv) ? 'major' : 'minor';
+    }
+    if (norm === 'phrygian') {
+        return [1, 3, 8, 10].includes(iv) ? 'major' : 'minor';
+    }
+    if (norm === 'harmonic_minor') {
+        return [3, 7, 8].includes(iv) ? 'major' : 'minor';
+    }
+    if (norm === 'blues') {
+        return 'minor';
+    }
+    // Natural minor / aeolian
+    return [3, 8, 10].includes(iv) ? 'major' : 'minor';
+}
+
+export function clampHeritageBpm(
+    nativeBpm: number | null | undefined,
+    bpmRange?: [number, number] | null,
+    fallbackBpm: number = 72
+): number {
+    const raw = Number(nativeBpm);
+    if (!isFinite(raw) || raw < 35 || raw > 240) return fallbackBpm;
+    let adjusted = raw;
+    if (bpmRange && bpmRange.length === 2 && isFinite(bpmRange[0]) && isFinite(bpmRange[1])) {
+        const [lo, hi] = bpmRange;
+        if (adjusted > hi * 1.45) adjusted = adjusted / 2;
+        else if (adjusted < lo * 0.65) adjusted = adjusted * 2;
+        const minAllowed = Math.max(45, lo - 10);
+        const maxAllowed = Math.min(160, hi + 10);
+        return Math.round(Math.max(minAllowed, Math.min(maxAllowed, adjusted)));
+    }
+    return Math.round(Math.max(45, Math.min(160, adjusted)));
+}
+
+export interface HeritageSuiteMeta {
+    nativeRoot?: number | null;
+    nativeBpm?: number | null;
+    nativeScale?: string | null;
+    nativeKey?: string | null;
+    bpmRange?: [number, number] | null;
+}
+
+export function generateMarkovHarmony(totalBars: number, rootNote: number, seed: number, genre: string, nativeScale?: string | null): GhostChord[] {
     const track: GhostChord[] = [];
-    const states = [0, 5, 7, 3, 10];
+    const states = getHeritageHarmonyIntervals(nativeScale);
     let currentBar = 0;
     while (currentBar < totalBars) {
         const dur = [4, 8][calculateMusiNum(currentBar, 3, seed, 2)];
-        track.push({ rootNote: rootNote + states[calculateMusiNum(currentBar, 7, seed, states.length)], chordType: 'minor', bar: currentBar, durationBars: Math.min(dur, totalBars - currentBar) });
+        const interval = currentBar === 0 ? 0 : states[calculateMusiNum(currentBar, 7, seed, states.length)];
+        const chordType = getChordTypeForInterval(interval, nativeScale);
+        track.push({ rootNote: rootNote + interval, chordType, bar: currentBar, durationBars: Math.min(dur, totalBars - currentBar) });
         currentBar += dur;
     }
     return track;
 }
 
-export function generateSuiteDNA(totalBars: number, mood: Mood, initialSeed: number, originalRandom: any, genre: Genre, blueprintParts: any[]): SuiteDNA {
-    const key = 40 + calculateMidiRoot(initialSeed);
-    const harmonyTrack = generateMarkovHarmony(totalBars, key, initialSeed, genre);
-    const baseTempo = 72;
+export function generateSuiteDNA(
+    totalBars: number,
+    mood: Mood,
+    initialSeed: number,
+    originalRandom: any,
+    genre: Genre,
+    blueprintParts: any[],
+    heritageMeta?: HeritageSuiteMeta
+): SuiteDNA {
+    let key = 40 + calculateMidiRoot(initialSeed);
+    if (heritageMeta?.nativeRoot !== null && heritageMeta?.nativeRoot !== undefined && isFinite(heritageMeta.nativeRoot)) {
+        // Normalize Heritage root cleanly into MIDI octave 40..51 matching existing harmony range
+        let normalized = Math.round(heritageMeta.nativeRoot);
+        while (normalized > 51) normalized -= 12;
+        while (normalized < 40) normalized += 12;
+        key = normalized;
+    }
+
+    const effectiveScale = normalizeHeritageScale(heritageMeta?.nativeScale);
+    const harmonyTrack = generateMarkovHarmony(totalBars, key, initialSeed, genre, effectiveScale);
+    const baseTempo = clampHeritageBpm(heritageMeta?.nativeBpm, heritageMeta?.bpmRange, 72);
     const tensionMap = generateTensionMap(initialSeed, totalBars, mood, blueprintParts, genre);
-    return { harmonyTrack, baseTempo, rhythmicFeel: 'shuffle', bassStyle: 'walking', drumStyle: 'shuffle_A', soloPlanMap: new Map(), tensionMap };
+
+    return {
+        harmonyTrack,
+        baseTempo,
+        rhythmicFeel: 'shuffle',
+        bassStyle: 'walking',
+        drumStyle: 'shuffle_A',
+        soloPlanMap: new Map(),
+        tensionMap,
+        activeAnchorRoot: heritageMeta?.nativeRoot ?? null,
+        activeAnchorBpm: heritageMeta?.nativeBpm ?? null,
+        activeAnchorScale: effectiveScale,
+        nativeKey: heritageMeta?.nativeKey ?? null,
+        nativeScale: effectiveScale
+    };
 }
 
 function calculateMidiRoot(seed: number): number {

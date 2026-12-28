@@ -126,6 +126,14 @@ function buildBluesLeftHand(
     (isSoloistResting || melodyNoteCount <= 1) &&
     (bassEvents.length === 0 || epoch % 2 === 1);
 
+  const isCyberBlues = String(ctx.genre || '').toLowerCase() === 'cyber_blues';
+  const constrainCyberBaritone = (midi: number): number => {
+    let n = Math.round(midi);
+    while (n < 38) n += 12; // D2: нижняя граница чистого баритона без саб-гула
+    while (n > 58) n -= 12; // A#3: держим ниже основной мелодии
+    return n;
+  };
+
   // Режим 1: неспешный блюзовый ответ/проигрыш в паузах
   if (shouldPlayAnswer) {
     const scale = chord.chordType === 'minor' ? [0, 3, 5, 6, 7, 10] : [0, 3, 4, 5, 7, 10];
@@ -137,19 +145,27 @@ function buildBluesLeftHand(
 
     return stepTimes.slice(0, count).map((time, i) => ({
       type: target,
-      note: defaultConstrainLeftHand(constrain(baseRoot + scale[indices[i % indices.length]])),
+      note: isCyberBlues
+        ? constrainCyberBaritone(constrain(baseRoot + scale[indices[i % indices.length]]))
+        : defaultConstrainLeftHand(constrain(baseRoot + scale[indices[i % indices.length]])),
       time,
-      duration: 0.75,
-      weight: clamp(0.38 + tension * 0.14, 0.3, 0.58),
+      duration: isCyberBlues ? 0.65 : 0.75,
+      weight: isCyberBlues ? clamp(0.48 + tension * 0.16, 0.42, 0.72) : clamp(0.38 + tension * 0.14, 0.3, 0.58),
       technique: 'pick',
-      dynamics: 'p',
-      phrasing: 'legato',
-      pan: -0.22,
-      params: { attack: 0.03, release: 0.7, drive: 0.35, hand: 'left', handRole: 'answer' }
+      dynamics: isCyberBlues ? 'mf' : 'p',
+      phrasing: isCyberBlues ? 'staccato' : 'legato',
+      pan: isCyberBlues ? -0.28 : -0.22,
+      params: {
+        attack: isCyberBlues ? 0.008 : 0.03,
+        release: isCyberBlues ? 0.45 : 0.7,
+        drive: isCyberBlues ? clamp(0.56 + tension * 0.16, 0.52, 0.76) : 0.35,
+        hand: 'left',
+        handRole: 'answer'
+      }
     }));
   }
 
-  // Режим 2: унисон левой руки с басовой партией на октаву выше
+  // Режим 2: унисон левой руки с басовой партией (для Cyber Blues — умный баритон-унисон)
   if (bassEvents.length === 0) return [];
 
   const uniqueBass: FractalEvent[] = [];
@@ -169,28 +185,57 @@ function buildBluesLeftHand(
     if (uniqueBass.length >= maxNotes) break;
   }
 
-  const isCyberBlues = String(ctx.genre || '').toLowerCase() === 'cyber_blues';
   const unisonDrive = isCyberBlues
-    ? clamp(0.55 + tension * 0.17, 0.5, 0.74)
+    ? clamp(0.70 + tension * 0.18, 0.66, 0.90)
     : clamp(0.38 + tension * 0.18, 0.3, 0.6);
-  const weightScale = isCyberBlues ? 0.72 : 0.58;
-  const weightCap = isCyberBlues ? 0.76 : 0.62;
-  const unisonAttack = isCyberBlues ? 0.008 : 0.015;
+  const weightScale = isCyberBlues ? 0.78 : 0.58;
+  const weightCap = isCyberBlues ? 0.84 : 0.62;
+  const unisonAttack = isCyberBlues ? 0.004 : 0.015;
 
   return uniqueBass
     .sort((a, b) => a.time - b.time)
-    .map(b => ({
-      type: target,
-      note: defaultConstrainLeftHand(b.note + 12),
-      time: b.time,
-      duration: clamp((b.duration || 0.4) * 0.85, 0.2, 1.4),
-      weight: clamp((b.weight || 0.8) * weightScale, 0.28, weightCap),
-      technique: 'pick',
-      dynamics: 'mf',
-      phrasing: 'staccato',
-      pan: -0.25,
-      params: { attack: unisonAttack, release: 0.35, drive: unisonDrive, hand: 'left', handRole: 'unison' }
-    }));
+    .map(b => {
+      const baseNote = Math.round(b.note);
+      let leftNote: number;
+      let handRole = 'unison';
+
+      if (isCyberBlues) {
+        if (baseNote >= 38) {
+          // D2 и выше: настоящий тяжёлый унисон с басом в одной октаве
+          leftNote = constrainCyberBaritone(baseNote);
+          handRole = 'baritone_unison';
+        } else if (tension >= 0.52 && baseNote + 7 >= 38) {
+          // Ниже D2 на напряжении: плотная низкая квинта вместо саб-басового гула
+          leftNote = constrainCyberBaritone(baseNote + 7);
+          handRole = 'low_fifth';
+        } else {
+          // Ниже D2 спокойно: собранное октавное удвоение
+          leftNote = constrainCyberBaritone(baseNote + 12);
+          handRole = 'octave_double';
+        }
+      } else {
+        leftNote = defaultConstrainLeftHand(baseNote + 12);
+      }
+
+      return {
+        type: target,
+        note: leftNote,
+        time: b.time,
+        duration: clamp((b.duration || 0.4) * (isCyberBlues ? 0.72 : 0.85), 0.16, 1.2),
+        weight: clamp((b.weight || 0.8) * weightScale, 0.28, weightCap),
+        technique: 'pick',
+        dynamics: isCyberBlues ? 'f' : 'mf',
+        phrasing: 'staccato',
+        pan: isCyberBlues ? -0.28 : -0.25,
+        params: {
+          attack: unisonAttack,
+          release: isCyberBlues ? 0.24 : 0.35,
+          drive: unisonDrive,
+          hand: 'left',
+          handRole
+        }
+      };
+    });
 }
 
 /**

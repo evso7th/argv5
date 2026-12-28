@@ -30,10 +30,10 @@ export const FILL_PATTERNS: { straight: FillPattern[], shuffle: FillPattern[] } 
         { id: 'S_LINEAR_SIX', events: [ 
             { t: 6, d: 1, type: 'drum_snare', v: 1.1 },
             { t: 7, d: 1, type: 'drum_snare', v: 0.9 },
-            { t: 8, d: 1, type: 'drum_Sonor_Classix_High_Tom', v: 1.0 },
-            { t: 9, d: 1, type: 'drum_Sonor_Classix_High_Tom', v: 1.0 },
-            { t: 10, d: 1, type: 'drum_Sonor_Classix_Mid_Tom', v: 1.2 },
-            { t: 11, d: 1, type: 'drum_Sonor_Classix_Low_Tom', v: 1.3 }
+            { t: 8, d: 1, type: 'drum_Sonor_Classix_High_Tom', v: 1.05 },
+            { t: 9, d: 1, type: 'drum_Sonor_Classix_High_Tom', v: 1.05 },
+            { t: 10, d: 1, type: 'drum_Sonor_Classix_Mid_Tom', v: 1.05 },
+            { t: 11, d: 1, type: 'drum_Sonor_Classix_Low_Tom', v: 1.05 }
         ]},
         { id: 'S_SYNC_ACCENTS', events: [ 
             { t: 6, d: 1.5, type: 'drum_kick_reso', v: 1.3 },
@@ -45,9 +45,9 @@ export const FILL_PATTERNS: { straight: FillPattern[], shuffle: FillPattern[] } 
         { id: 'S_EPIC_LADDER', events: [
             { t: 0, d: 3, type: 'drum_kick_reso', v: 1.30 },
             { t: 3, d: 3, type: 'drum_snare', v: 1.10 },
-            { t: 6, d: 1.5, type: 'drum_Sonor_Classix_High_Tom', v: 1.25 },
-            { t: 7.5, d: 1.5, type: 'drum_Sonor_Classix_Mid_Tom', v: 1.30 },
-            { t: 9, d: 1.5, type: 'drum_Sonor_Classix_Low_Tom', v: 1.35 },
+            { t: 6, d: 1.5, type: 'drum_Sonor_Classix_High_Tom', v: 1.15 },
+            { t: 7.5, d: 1.5, type: 'drum_Sonor_Classix_Mid_Tom', v: 1.15 },
+            { t: 9, d: 1.5, type: 'drum_Sonor_Classix_Low_Tom', v: 1.10 },
             { t: 10.5, d: 1.5, type: 'drum_snare', v: 1.45 }
         ]}
     ],
@@ -65,16 +65,16 @@ export const FILL_PATTERNS: { straight: FillPattern[], shuffle: FillPattern[] } 
             { t: 0, d: 1, type: 'drum_ride_wetter', v: 1.50 },
             { t: 3, d: 1, type: 'drum_ride_wetter', v: 1.30 },
             { t: 6, d: 2, type: 'drum_snare_off', v: 1.30 },
-            { t: 9, d: 1.5, type: 'drum_Sonor_Classix_Low_Tom', v: 1.25 },
+            { t: 9, d: 1.5, type: 'drum_Sonor_Classix_Low_Tom', v: 1.05 },
             { t: 10.5, d: 1.5, type: 'drum_snare', v: 1.40 },
             { t: 11.5, d: 2, type: 'drum_ride_wetter', v: 1.50 }
         ]},
         { id: 'T_BLUES_STORM_FULL', events: [
             { t: 0, d: 3, type: 'drum_kick_reso', v: 1.40 },
             { t: 3, d: 3, type: 'drum_snare', v: 1.20 },
-            { t: 6, d: 2, type: 'drum_Sonor_Classix_High_Tom', v: 1.25 },
-            { t: 7, d: 2, type: 'drum_Sonor_Classix_Mid_Tom', v: 1.25 },
-            { t: 8, d: 2, type: 'drum_Sonor_Classix_Low_Tom', v: 1.30 },
+            { t: 6, d: 2, type: 'drum_Sonor_Classix_High_Tom', v: 1.15 },
+            { t: 7, d: 2, type: 'drum_Sonor_Classix_Mid_Tom', v: 1.15 },
+            { t: 8, d: 2, type: 'drum_Sonor_Classix_Low_Tom', v: 1.10 },
             { t: 9, d: 1.5, type: 'drum_snare', v: 1.35 },
             { t: 10.5, d: 1.5, type: 'drum_kick_reso', v: 1.40 },
             { t: 11.5, d: 2, type: 'drum_ride_wetter', v: 1.50 }

@@ -140,10 +140,10 @@ export class TranceBrain {
       return notes;
   }
 
-  private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): void {
-    if (!this.useHeritage) return;
+  private selectNextAxiom(navInfo: NavigationInfo, dna: SuiteDNA, epoch: number): number | undefined {
+    if (!this.useHeritage) return undefined;
     const pool = this.cloudAxioms.filter(ax => ax && ax.ignored !== true);
-    if (pool.length === 0) return;
+    if (pool.length === 0) return undefined;
 
     let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
     const filteredPool = effectiveAnchor ? pool.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor)
@@ -162,7 +162,7 @@ export class TranceBrain {
       if (selected) {
         this.sessionAxiomHistory.push(selected.id);
         this.currentTrackName = selected.compositionId;
-        this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
+        this.currentNativeRoot = keyToMidiRoot(selected.nativeKey ?? selected.key);
         this.currentPreferredInstrument = selected.preferredInstrument || null;
         const cid = normalizeStr(selected.compositionId);
         
@@ -178,14 +178,18 @@ export class TranceBrain {
         this.currentAxiomMaxTick = actualBars * TICKS_PER_BAR;
         this.axiomStartEpoch = epoch;
         this.soloistBusyUntilBar = epoch + 4;
+        const rawBpm = Number(selected.nativeBpm ?? selected.bpm);
+        return isFinite(rawBpm) && rawBpm > 0 ? rawBpm : undefined;
       }
     }
+    return undefined;
   }
 
   public generateBar(epoch: number, currentChord: GhostChord, navInfo: NavigationInfo, dna: SuiteDNA, hints: InstrumentHints): any {
     const tension = dna.tensionMap?.[epoch] ?? 0.5;
 
-    if (epoch >= this.soloistBusyUntilBar) this.selectNextAxiom(navInfo, dna, epoch);
+    let newBpm: number | undefined;
+    if (epoch >= this.soloistBusyUntilBar) newBpm = this.selectNextAxiom(navInfo, dna, epoch);
 
     if (navInfo.isPartTransition) {
       this.soloistBusyUntilBar = epoch;
@@ -269,7 +273,7 @@ export class TranceBrain {
 
     events.push(...this.renderAtmosphericEvents(epoch, tension));
 
-    return { events, tension, trackName: this.currentTrackName, instrumentOverrides, activeAxioms: { ensemble: 'Shadow Trance' } };
+    return { events, tension, trackName: this.currentTrackName, newBpm, instrumentOverrides, activeAxioms: { ensemble: 'Shadow Trance' } };
   }
 
   private renderTranceBass(chord: GhostChord, epoch: number): FractalEvent[] {

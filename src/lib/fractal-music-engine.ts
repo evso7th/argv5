@@ -59,6 +59,9 @@ interface EngineConfig {
   selectedCompositionIds?: string[];
   activeAnchorId?: string | null;
   activeAnchorRoot?: number | null;
+  activeAnchorBpm?: number | null;
+  activeAnchorScale?: string | null;
+  activeAnchorKey?: string | null;
   masterpieces?: any[];
   isImprovising?: boolean;
 }
@@ -153,7 +156,14 @@ export class FractalMusicEngine {
         this.config.seed,
         this.random,
         this.config.genre,
-        this.blueprint.structure.parts
+        this.blueprint.structure.parts,
+        this.config.useHeritage ? {
+            nativeRoot: this.config.activeAnchorRoot ?? null,
+            nativeBpm: this.config.activeAnchorBpm ?? null,
+            nativeScale: this.config.activeAnchorScale ?? null,
+            nativeKey: this.config.activeAnchorKey ?? null,
+            bpmRange: this.blueprint.musical?.bpm?.range ?? null
+        } : undefined
     );
 
     this.navigator = new BlueprintNavigator(this.blueprint, this.config.seed, this.config.genre, this.config.mood, this.config.introBars, this.suiteDNA.soloPlanMap);

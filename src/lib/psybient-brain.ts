@@ -184,7 +184,7 @@ export class PsybientBrain {
                 if (selected) {
                     this.sessionAxiomHistory.push(selected.id);
                     this.currentTrackName = selected.compositionId;
-                    this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
+                    this.currentNativeRoot = keyToMidiRoot(selected.nativeKey ?? selected.key);
                     this.currentPreferredInstrument = selected.preferredInstrument || null;
 
                     const rawPhrase = decompressCompactPhrase(selected.phrase);
@@ -202,7 +202,8 @@ export class PsybientBrain {
 
                     this.currentAxiomMaxTick = actualBars * TICKS_PER_BAR;
                     this.soloistBusyUntilBar = epoch + 4;
-                    return selected.nativeBpm || undefined;
+                    const rawBpm = Number(selected.nativeBpm ?? selected.bpm);
+                    return Number.isFinite(rawBpm) && rawBpm > 0 ? rawBpm : undefined;
                 }
             }
         }
@@ -214,8 +215,9 @@ export class PsybientBrain {
     public generateBar(epoch: number, currentChord: GhostChord, navInfo: NavigationInfo, dna: SuiteDNA, hints: InstrumentHints): any {
         const tension = dna.tensionMap?.[epoch] ?? 0.5;
         const profile = getPsybientStyleProfile(this.mood);
+        let newBpm: number | undefined;
         if (epoch >= this.soloistBusyUntilBar) {
-            this.selectNextAxiom(navInfo, dna, epoch);
+            newBpm = this.selectNextAxiom(navInfo, dna, epoch);
             // Мягкая ротация мутаций из пула стиля вместо вечного 'none'
             const mutIdx = calculateMusiNum(Math.floor(epoch / 8), 23, this.seed, profile.mutationPool.length);
             this.currentMutationType = profile.mutationPool[mutIdx];
@@ -311,6 +313,7 @@ export class PsybientBrain {
             events,
             tension,
             trackName: this.currentTrackName,
+            newBpm,
             activeAxioms: { ensemble: profile.label },
             instrumentOverrides
         };
@@ -366,16 +369,16 @@ export class PsybientBrain {
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
         
-        if (this.random.next() < 0.42) {
+        if (this.random.next() < 0.48) {
             events.push({
-                type: 'sfx' as any, note: 60, time: this.random.next() * 3, duration: 4.0, weight: 0.9, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
+                type: 'sfx' as any, note: 60, time: this.random.next() * 3, duration: 2.5, weight: 0.82, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
                 params: { rules: { categories: [
-                    { name: 'texture', weight: 0.34 },
-                    { name: 'glass', weight: 0.26 },
-                    { name: 'laser', weight: 0.22 },
-                    { name: 'bongo', weight: 0.10 },
-                    { name: 'wood', weight: 0.05 },
-                    { name: 'voice', weight: 0.03 }
+                    { name: 'glass', weight: 0.24 },
+                    { name: 'laser', weight: 0.20 },
+                    { name: 'bongo', weight: 0.16 },
+                    { name: 'voice', weight: 0.14 },
+                    { name: 'wood', weight: 0.14 },
+                    { name: 'texture', weight: 0.12 }
                 ] } }
             });
         }

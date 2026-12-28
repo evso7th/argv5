@@ -35,7 +35,7 @@ import { collection, getDocs, query } from 'firebase/firestore';
 import { useFirestore } from '@/firebase/provider';
 import { V1_TO_V2_PRESET_MAP } from '@/lib/presets-v2';
 import { BASS_PRESETS } from '@/lib/bass-presets';
-import { MIXER_SETTINGS } from '@/lib/mixer-settings';
+import { MIXER_SETTINGS, getChannelBusGain } from '@/lib/mixer-settings';
 
 const VOICE_LIMIT_KEY = 'AuraGroove_VoiceLimit';
 const isMobile = typeof navigator !== 'undefined' && (
@@ -253,31 +253,39 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       }
       
       const defaults = MIXER_SETTINGS.samplerDefaults;
-      const electricBase = gains.electric || defaults.electric;
-      const acousticBase = gains.acoustic || defaults.acoustic;
-      const pianoBase = gains.piano || defaults.piano;
-      const bassBase = gains.bass || defaults.bass;
+      const src = MIXER_SETTINGS.sources;
+      const scaleOf = (val: number | undefined, def: number) =>
+          def > 0 && isFinite(val as number) && (val as number) > 0 ? (val as number) / def : 1.0;
 
-      blackGuitarSamplerRef.current?.setPreampGain(acousticBase);
-      telecasterSamplerRef.current?.setPreampGain(electricBase);
-      darkTelecasterSamplerRef.current?.setPreampGain(electricBase); 
-      iCs80SamplerRef.current?.setPreampGain(defaults.cs80 * (gains.cs80 || defaults.cs80));
-      
-      melodyManagerV2Ref.current?.setPreampGain(electricBase); 
-      accompanimentManagerV2Ref.current?.setPreampGain(pianoBase);
-      bassManagerV2Ref.current?.setPreampGain(bassBase);
-      
-      pianoAccompanimentManagerRef.current?.setVolume(pianoBase); 
-      
-      const orchestralBase = gains.orchestral || defaults.orchestral;
-      const chordsBase = gains.chords || defaults.chords;
-      harmonyManagerRef.current?.setPreampGains(orchestralBase, chordsBase);
+      const electricScale = scaleOf(gains.electric, defaults.electric);
+      const acousticScale = scaleOf(gains.acoustic, defaults.acoustic);
+      const pianoScale = scaleOf(gains.piano, defaults.piano);
+      const bassScale = scaleOf(gains.bass, defaults.bass);
+      const cs80Scale = scaleOf(gains.cs80, defaults.cs80);
+      const orchestralScale = scaleOf(gains.orchestral, defaults.orchestral);
+      const chordsScale = scaleOf(gains.chords, defaults.chords);
+
+      blackGuitarSamplerRef.current?.setPreampGain(src.blackAcoustic * acousticScale);
+      telecasterSamplerRef.current?.setPreampGain(src.telecaster * electricScale);
+      darkTelecasterSamplerRef.current?.setPreampGain(src.darkTelecaster * electricScale);
+      iCs80SamplerRef.current?.setPreampGain(src.cs80 * cs80Scale);
+
+      melodyManagerV2Ref.current?.setPreampGain(src.melodySynth * electricScale);
+      accompanimentManagerV2Ref.current?.setPreampGain(src.accompaniment * pianoScale);
+      bassManagerV2Ref.current?.setPreampGain(src.bass * bassScale);
+
+      pianoAccompanimentManagerRef.current?.setVolume(src.pianoAccompaniment * pianoScale);
+
+      harmonyManagerRef.current?.setPreampGains(
+          src.orchestral * orchestralScale,
+          src.chords * chordsScale
+      );
   }, []);
 
   const setCalibrationGain = useCallback((key: string, val: number) => {
       setCalibrationGains(prev => {
           const next = { ...prev, [key]: val };
-          localStorage.setItem('AuraGroove_Calibration', JSON.stringify(next));
+          localStorage.setItem('AuraGroove_Calibration', JSON.stringify({ ...next, _v: MIXER_SETTINGS.configVersion }));
           applyCalibration(next);
           return next;
       });
@@ -290,17 +298,19 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         return;
     }
     
+    const activeGenre = settingsRef.current?.genre;
     const now = audioContextRef.current?.currentTime || 0;
     const gainNode = gainNodesRef.current[part];
     if (gainNode && audioContextRef.current) {
-        const roleMult = (MIXER_SETTINGS.roleBalance as any)[part] ?? 1.0;
+        const targetGain = getChannelBusGain(part, volume, activeGenre);
         gainNode.gain.cancelScheduledValues(now);
-        gainNode.gain.setTargetAtTime(volume * roleMult, now, 0.015);
+        gainNode.gain.setTargetAtTime(targetGain, now, 0.015);
     }
 
     if (part === 'drums' && foundryDrumsGainNodeRef.current && audioContextRef.current) {
+        const targetDrumGain = getChannelBusGain('drums', volume, activeGenre) * 0.57;
         foundryDrumsGainNodeRef.current.gain.cancelScheduledValues(now);
-        foundryDrumsGainNodeRef.current.gain.setTargetAtTime(volume * 0.57, now, 0.015);
+        foundryDrumsGainNodeRef.current.gain.setTargetAtTime(targetDrumGain, now, 0.015);
     }
   }, [setCalibrationGain]);
 
@@ -341,9 +351,8 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     if (kickHitTimes.length > 0 && gainNodesRef.current.bass && settingsRef.current) {
         const now = ctx.currentTime;
         const bassGain = gainNodesRef.current.bass.gain;
-        const roleMult = MIXER_SETTINGS.roleBalance.bass;
-        const userVol = settingsRef.current.instrumentSettings.bass.volume || 0.5;
-        const baseVol = userVol * roleMult;
+        const userVol = settingsRef.current.instrumentSettings.bass.volume ?? 0.5;
+        const baseVol = getChannelBusGain('bass', userVol, settingsRef.current.genre);
 
         // Cancel once per bar instead of per kick so earlier kicks in the bar are not erased
         bassGain.cancelScheduledValues(Math.max(barStartTime, now));
@@ -707,7 +716,17 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const savedCal = localStorage.getItem('AuraGroove_Calibration');
-    if (savedCal) { try { setCalibrationGains(JSON.parse(savedCal)); } catch(e) {} }
+    if (savedCal) {
+        try {
+            const parsed = JSON.parse(savedCal);
+            if (parsed && parsed._v === MIXER_SETTINGS.configVersion) {
+                const { _v, ...gains } = parsed;
+                setCalibrationGains(prev => ({ ...prev, ...gains }));
+            } else {
+                localStorage.removeItem('AuraGroove_Calibration');
+            }
+        } catch(e) {}
+    }
     const savedLimit = localStorage.getItem(VOICE_LIMIT_KEY);
     let finalLimit = 64;
     if (savedLimit) {
@@ -757,7 +776,11 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       setIsPlaying: handleTogglePlay,
       updateSettings: (s: any) => { 
         const currentSettings = settingsRef.current || {} as WorkerSettings;
+        const prevGenre = currentSettings.genre;
         settingsRef.current = { ...currentSettings, ...s }; 
+        if (s.genre && s.genre !== prevGenre && isInitialized) {
+          applyFullMix();
+        }
         if (workerRef.current) { 
           workerRef.current.postMessage({ command: 'update_settings', data: s }); 
         } 

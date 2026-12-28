@@ -168,7 +168,7 @@ export class ReggaeBrain {
 
                 if (selected) {
                     this.currentTrackName = selected.compositionId;
-                    this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
+                    this.currentNativeRoot = keyToMidiRoot(selected.nativeKey ?? selected.key);
                     this.currentPreferredInstrument = selected.preferredInstrument || null;
 
                     const baseBars = selected.bars || 4;
@@ -188,7 +188,8 @@ export class ReggaeBrain {
                     this.currentAxiomMaxTick = baseBars * this.calculateDataResolution(rawPhrase, baseBars);
                     this.axiomStartEpoch = epoch;
                     this.soloistBusyUntilBar = epoch + 4;
-                    return selected.nativeBpm || undefined;
+                    const rawBpm = Number(selected.nativeBpm ?? selected.bpm);
+                    return Number.isFinite(rawBpm) && rawBpm > 0 ? rawBpm : undefined;
                 }
             }
         }
@@ -228,8 +229,9 @@ export class ReggaeBrain {
         }
         const isSoloistResting = epoch < this.soloistRestingUntilBar;
 
+        let newBpm: number | undefined;
         if (isSoloistFree && !isSoloistResting) {
-            this.selectNextAxiom(navInfo, dna, epoch);
+            newBpm = this.selectNextAxiom(navInfo, dna, epoch);
         }
 
         // Следуем за реальной аккордовой сеткой (не замораживаем на одном currentNativeRoot).
@@ -318,6 +320,7 @@ export class ReggaeBrain {
             events: finalEvents,
             tension,
             trackName: this.currentTrackName,
+            newBpm,
             instrumentOverrides,
             activeAxioms: { melody: isSoloistResting ? 'Breath' : this.currentTrackName, ensemble: profile.label }
         };

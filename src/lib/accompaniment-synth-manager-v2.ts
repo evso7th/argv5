@@ -7,6 +7,7 @@ import type { PlayableNote as Note } from "@/types/music";
 import { buildMultiInstrument } from './instrument-factory';
 import { UNIFIED_V2_REGISTRY, V1_TO_V2_PRESET_MAP } from './presets-v2';
 import { normalizeEventType } from './music-theory';
+import { MIXER_SETTINGS } from './mixer-settings';
 import type { BlackGuitarSampler } from './black-guitar-sampler';
 import type { TelecasterGuitarSampler } from './telecaster-guitar-sampler';
 
@@ -36,7 +37,7 @@ export class AccompanimentSynthManagerV2 {
 
         this.preamp = this.audioContext.createGain();
         // #ЗАЧЕМ: Тонкая настройка начальной громкости.
-        this.preamp.gain.value = 0.5;
+        this.preamp.gain.value = MIXER_SETTINGS.sources.accompaniment;
         this.preamp.connect(this.destination);
     }
 

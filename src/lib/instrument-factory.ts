@@ -4,7 +4,6 @@
  */
 
 import { dbToGain } from './guitar-loudness';
-import { MIXER_SETTINGS } from './mixer-settings';
 import { buildMobileInstrument } from './mobile-instrument-factory';
 import { ensureGuitarPickTransients, getLoadedPickTransient } from './guitar-pick-transients';
 
@@ -353,8 +352,7 @@ const createIndependentVoice = (
   const cappedRelease = ENABLE_RELEASE_CAP ? Math.min(releaseTime, capTable[type] ?? 4.0) : releaseTime;
   const expirationTime = releaseStart + releaseTau * 5 + 0.1;
 
-  const roleMult = (MIXER_SETTINGS.roleBalance as any)[balanceKey] ?? 1.0;
-  const level = clamp(velocity * 0.25 * roleMult, 0, 1.5);
+  const level = clamp(velocity * 0.25, 0, 1.0);
 
   const voiceGain = ctx.createGain();
   const nodes: AudioNode[] = [voiceGain];

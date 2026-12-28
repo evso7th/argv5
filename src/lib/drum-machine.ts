@@ -125,6 +125,51 @@ const BLUES_KIT_CORE = [
     'brush1', 'brush2', 'lowtom_soft', 'midtom_soft', 'hightom_soft'
 ];
 
+/**
+ * Выравнивание громкости отдельных сэмплов по реальным замерам RMS/Peak (ffmpeg):
+ * - Томы приведены к единому уровню около основной кухни (snare -22.3 дБ RMS / kick_reso -16.5 дБ RMS).
+ *   Самым громким в файлах был midtom_soft (-5.6 дБ пик, -13.0 дБ 120мс),
+ *   а среди Sonor_Classix — Low_Tom (-12.5 дБ пик против -19.3 у High_Tom).
+ * - Перкуссия (perc-*, tube-*) выровнена между собой (разброс был до 18 дБ: perc-012 -9.3 дБ против perc-001 -27.6 дБ,
+ *   tube-015 +3.3 дБ пик против tube-019 -15.8 дБ), а ниже в schedule() дополнительно приглушается под кухню.
+ */
+const DRUM_SAMPLE_TRIM: Record<string, number> = {
+    // Томы Sonor Classix (blues, cyber_blues, GM-фоллбэк) — снижены ещё на ~22%
+    'Sonor_Classix_High_Tom': 0.94, // было 1.20
+    'Sonor_Classix_Mid_Tom': 0.84,  // было 1.08
+    'Sonor_Classix_Low_Tom': 0.50,  // было 0.65
+
+    // Томы *_soft (ambient — снижены ещё на ~22%)
+    'hightom_soft': 0.28,           // было 0.36
+    'midtom_soft': 0.22,            // было 0.28
+    'lowtom_soft': 0.25,            // было 0.32
+
+    // Запасные стандартные томы (снижены ещё на ~22%)
+    'hightom': 0.62,                // было 0.80
+    'midtom': 0.56,                 // было 0.72
+    'lowtom': 0.61,                 // было 0.78
+
+    // Перкуссия perc-*
+    'perc-001': 0.85,
+    'perc-002': 0.42,
+    'perc-005': 0.45,
+    'perc-006': 0.28,
+    'perc-009': 0.38,
+    'perc-012': 0.22,
+
+    // Перкуссия tube-*
+    'tube-001': 0.34,
+    'tube-003': 0.70,
+    'tube-004': 0.34,
+    'tube-009': 0.80,
+    'tube-011': 0.50,
+    'tube-014': 0.48,
+    'tube-015': 0.24,
+    'tube-016': 0.48,
+    'tube-019': 1.15,
+    'tube-020': 0.45,
+};
+
 type Sampler = {
     buffers: Map<string, AudioBuffer>;
     activeSources: Set<AudioBufferSourceNode>;
@@ -263,11 +308,14 @@ export class DrumMachine {
             
             let velocity = event.weight;
             const isFill = event.params?.isFill === true;
-            
+            const trimKey = sampleName.replace(/^drum_/, '');
+            const sampleTrim = DRUM_SAMPLE_TRIM[trimKey] ?? 1.0;
+            velocity *= sampleTrim;
+
             if (sampleName.startsWith('perc-') || sampleName.startsWith('tube-')) {
-                velocity *= isFill ? 0.78 : 0.62;
+                velocity *= isFill ? 0.68 : 0.50;
             } else if (sampleName.includes('cymbal_bell') || sampleName.includes('cowbell')) {
-                velocity *= isFill ? 0.72 : 0.58;
+                velocity *= isFill ? 0.65 : 0.50;
             } else if (sampleName.includes('open_hh')) {
                 velocity *= 0.34;
             } else if (sampleName.includes('hat') || sampleName.includes('hh') || sampleName.includes('fastlinger')) {
@@ -275,6 +323,7 @@ export class DrumMachine {
             } else if (sampleName.includes('ride') || sampleName.includes('crash')) {
                 velocity *= isFill ? 1.2 : 1.0;
             }
+            velocity = Math.min(velocity, 1.5);
             
             const pan = event.pan || 0;
             this.sampler.triggerAttack(sampleName, absoluteTime, velocity, pan);

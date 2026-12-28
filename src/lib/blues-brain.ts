@@ -309,7 +309,7 @@ export class BluesBrain {
 
                   if (selected) {
                       this.currentTrackName = selected.compositionId;
-                      this.currentNativeRoot = keyToMidiRoot(selected.nativeKey);
+                      this.currentNativeRoot = keyToMidiRoot(selected.nativeKey ?? selected.key);
                       this.currentPreferredInstrument = selected.preferredInstrument || null;
                       let rawPhrase = decompressCompactPhrase(selected.phrase);
                       if (selected.role === 'melody') rawPhrase = mergeIdenticalNotes(rawPhrase);
@@ -330,7 +330,8 @@ export class BluesBrain {
                       this.currentAxiom = rawPhrase;
                       this.soloistBusyUntilBar = epoch + baseBars;
                       this.ensembleStatus = 'SIBLING';
-                      return selected.nativeBpm || undefined;
+                      const rawBpm = Number(selected.nativeBpm ?? selected.bpm);
+                      return Number.isFinite(rawBpm) && rawBpm > 0 ? rawBpm : undefined;
                   }
               }
           }
@@ -505,9 +506,11 @@ export class BluesBrain {
         }
     }
 
+    let generatedMelodyEvents: FractalEvent[] = [];
     if (classicProfile) {
         if (classicMelodyEvents.length > 0) {
             events.push(...classicMelodyEvents);
+            generatedMelodyEvents = classicMelodyEvents;
         }
     } else if (hints.melody && !isSoloistResting) {
         let melodyEvents: FractalEvent[] = [];
@@ -517,6 +520,7 @@ export class BluesBrain {
         }
         if (melodyEvents.length === 0) melodyEvents = this.renderGapFiller(epoch, resChord, tension);
         melodyEvents.forEach(e => e.pan = -0.15);
+        generatedMelodyEvents = melodyEvents;
         events.push(...melodyEvents.flatMap(e => this.rippleLongNote(e, resChord)));
     }
 
@@ -559,7 +563,7 @@ export class BluesBrain {
                 }
             }
         } else if (this.random.next() <= 0.4) {
-            const pResult = this.renderVirtuosoPiano(epoch, resChord, tension, []);
+            const pResult = this.renderVirtuosoPiano(epoch, resChord, tension, generatedMelodyEvents);
             if (pResult.events.length > 0) {
                 pResult.events.forEach(e => e.pan = 0.2);
                 events.push(...pResult.events);
@@ -761,7 +765,7 @@ export class BluesBrain {
   private renderDerivativeHarmony(currentChord: GhostChord, epoch: number, timbre: 'violin' | 'guitarChords'): FractalEvent[] {
       const rootMidi = currentChord.rootNote + this.currentTransposition;
       const note = this.constrainAccompanimentOctave(rootMidi + 12);
-      return [{ type: 'harmony', note: note, time: 0, duration: 4.0, weight: 0.35, technique: 'hit' as Technique, chordName: MIDI_NOTE_NAMES[rootMidi % 12] + (currentChord.chordType === 'minor' ? 'm' : '') }];
+      return [{ type: 'harmony', note: note, time: 0, duration: 4.0, weight: 0.58, technique: 'hit' as Technique, chordName: MIDI_NOTE_NAMES[rootMidi % 12] + (currentChord.chordType === 'minor' ? 'm' : '') }];
   }
 
   private constrainBassOctave(note: number): number { 

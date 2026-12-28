@@ -7,7 +7,7 @@ import type { WorkerSettings, Mood, Genre, InstrumentPart } from '@/types/music'
 import { FractalMusicEngine } from '@/lib/fractal-music-engine';
 import type { FractalEvent, InstrumentHints, NavigationInfo } from '@/types/fractal';
 import { getBlueprint } from '@/lib/blueprints';
-import { normalizeStr, keyToMidiRoot } from '@/lib/music-theory';
+import { normalizeStr, keyToMidiRoot, clampHeritageBpm } from '@/lib/music-theory';
 import { ShadowDrummer } from '@/lib/assets/drum-fill-registry';
 import { GeneticMemoryDecorator } from '@/lib/genetic-memory-decorator';
 
@@ -78,8 +78,8 @@ const Scheduler = {
         return (60 / safeBpm) * 4; 
     },
 
-    pickActiveAnchor(): { id: string | null, nativeRoot: number | null } {
-        if (!this.settings.useHeritage) return { id: null, nativeRoot: null }; 
+    pickActiveAnchor(): { id: string | null, nativeRoot: number | null, nativeBpm: number | null, nativeScale: string | null, nativeKey: string | null } {
+        if (!this.settings.useHeritage) return { id: null, nativeRoot: null, nativeBpm: null, nativeScale: null, nativeKey: null }; 
 
         const manualFilter = this.settings.selectedCompositionIds || [];
         let pickedId: string | null = null;
@@ -127,17 +127,25 @@ const Scheduler = {
                 self.postMessage({ type: 'HISTORY_UPDATE', payload: this.playedTrackHistory });
             }
 
-            const anchorAxiom = this.cloudAxiomPool.find(ax => 
-                ax && normalizeStr(ax.compositionId) === normalizedId && ax.nativeBpm
-            );
-            
-            if (anchorAxiom) {
-                return { id: pickedId, nativeRoot: keyToMidiRoot(anchorAxiom.nativeKey) }; 
-            }
-            return { id: pickedId, nativeRoot: null };
+            const compAxioms = this.cloudAxiomPool.filter(ax => ax && normalizeStr(ax.compositionId) === normalizedId);
+            const bpmAx = compAxioms.find(ax => ax.nativeBpm ?? ax.bpm);
+            const keyAx = compAxioms.find(ax => ax.nativeKey ?? ax.key);
+            const scaleAx = compAxioms.find(ax => ax.nativeScale ?? ax.scale);
+
+            const nativeBpmVal = Number(bpmAx?.nativeBpm ?? bpmAx?.bpm);
+            const nativeKeyVal = (keyAx?.nativeKey ?? keyAx?.key) || null;
+            const nativeScaleVal = (scaleAx?.nativeScale ?? scaleAx?.scale) || null;
+
+            return {
+                id: pickedId,
+                nativeRoot: keyToMidiRoot(nativeKeyVal),
+                nativeBpm: isFinite(nativeBpmVal) && nativeBpmVal > 0 ? nativeBpmVal : null,
+                nativeScale: nativeScaleVal,
+                nativeKey: nativeKeyVal
+            };
         }
 
-        return { id: null, nativeRoot: null };
+        return { id: null, nativeRoot: null, nativeBpm: null, nativeScale: null, nativeKey: null };
     },
 
     initializeEngine(settings: WorkerSettings, resetBarCount: boolean = true) {
@@ -157,7 +165,10 @@ const Scheduler = {
             ...settings,
             seed: seed,
             activeAnchorId: anchorInfo.id, 
-            activeAnchorRoot: anchorInfo.nativeRoot, 
+            activeAnchorRoot: anchorInfo.nativeRoot,
+            activeAnchorBpm: anchorInfo.nativeBpm,
+            activeAnchorScale: anchorInfo.nativeScale,
+            activeAnchorKey: anchorInfo.nativeKey,
             sessionLickHistory: this.sessionLickHistory,
             sessionAxiomHistory: this.sessionAxiomHistory, 
             cloudAxioms: this.cloudAxiomPool,
@@ -304,6 +315,16 @@ const Scheduler = {
 
         try {
             let payload = fractalMusicEngine.evolve(this.barDuration, this.barCount);
+
+            if (payload.newBpm && isFinite(payload.newBpm) && this.settings.useHeritage) {
+                const bpRange = fractalMusicEngine.blueprint?.musical?.bpm?.range ?? null;
+                const targetBpm = clampHeritageBpm(payload.newBpm, bpRange, this.settings.bpm);
+                if (Math.abs(targetBpm - this.settings.bpm) >= 2) {
+                    this.settings.bpm = targetBpm;
+                    fractalMusicEngine.config.tempo = targetBpm;
+                    self.postMessage({ type: 'BPM_SYNC', payload: targetBpm });
+                }
+            }
             
             if (payload.activeAxioms) {
                 Object.values(payload.activeAxioms).forEach((id: any) => {

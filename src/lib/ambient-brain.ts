@@ -132,8 +132,8 @@ export class AmbientBrain {
         return [...phrase];
     }
 
-    private selectNextAxioms(epoch: number) {
-        if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return;
+    private selectNextAxioms(epoch: number): number | undefined {
+        if (!this.config.useHeritage || !this.config.cloudAxioms || this.config.cloudAxioms.length === 0) return undefined;
 
         this.currentMelodyAxiom = null;
         this.currentBassAxiom = null;
@@ -179,15 +179,19 @@ export class AmbientBrain {
                     this.currentAxiomMaxTick = actualBars * TICKS_PER_BAR;
                     this.axiomStartEpoch = epoch;
                     this.soloistBusyUntilBar = epoch + Math.max(4, actualBars);
+                    const rawBpm = Number(selected.nativeBpm ?? selected.bpm);
+                    return isFinite(rawBpm) && rawBpm > 0 ? rawBpm : undefined;
                 }
             }
         }
+        return undefined;
     }
 
     public generateBar(epoch: number, resChord: GhostChord, navInfo: NavigationInfo, dna: SuiteDNA, hints: InstrumentHints): any {
         const tension = dna.tensionMap?.[epoch] ?? 0.35;
         const profile = getAmbientStyleProfile(this.mood);
-        if (epoch >= this.soloistBusyUntilBar) this.selectNextAxioms(epoch);
+        let newBpm: number | undefined;
+        if (epoch >= this.soloistBusyUntilBar) newBpm = this.selectNextAxioms(epoch);
 
         if (epoch % 4 === 0) {
             const idx = calculateMusiNum(epoch, 29, this.seed, profile.mutationPool.length);
@@ -304,6 +308,7 @@ export class AmbientBrain {
             events,
             tension,
             trackName: this.currentTrackName,
+            newBpm,
             instrumentOverrides,
             activeAxioms: {
                 ensemble: profile.label,

@@ -93,6 +93,10 @@ export type SuiteDNA = {
   cloudAxioms?: any[]; 
   activeAnchorId?: string | null;
   activeAnchorRoot?: number | null;
+  activeAnchorBpm?: number | null;
+  activeAnchorScale?: string | null;
+  nativeKey?: string | null;
+  nativeScale?: string | null;
 };
 
 export type BluesSoloPhrase = {
