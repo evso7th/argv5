@@ -1,7 +1,7 @@
 
 # AuraGroove User Manual
 
-**Document Version: 1.0.7 (Golden Standard)**
+**Document Version: v 1.8.CC BY 4.0 (Golden Standard)**
 
 ## 1. Welcome to AuraGroove!
 
