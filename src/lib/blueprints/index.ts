@@ -123,6 +123,17 @@ export const BLUEPRINT_LIBRARY: Record<Genre, Partial<Record<Mood, MusicBlueprin
         dreamy: DreamyFoundryBlueprint,
         contemplative: ContemplativeFoundryBlueprint,
     },
+    trance: {
+        melancholic: MelancholicTranceBlueprint,
+        dark: DarkTranceBlueprint,
+        anxious: AnxiousTranceBlueprint,
+        joyful: JoyfulTranceBlueprint,
+        calm: CalmTranceBlueprint,
+        epic: EpicTranceBlueprint,
+        enthusiastic: EnthusiasticTranceBlueprint,
+        dreamy: DreamyTranceBlueprint,
+        contemplative: ContemplativeTranceBlueprint,
+    },
     progressive: {}, rock: {}, house: {}, rnb: {}, ballad: {}, celtic: {},
 };
 

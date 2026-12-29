@@ -55,9 +55,9 @@ const STYLE_PROFILES: Record<PsybientStyleId, PsybientStyleProfile> = {
     accompKeepProb: 0.68,
     accompBarChance: 0.84,
     monoCollapseChance: 0.25,
-    harmonyChance: 0.48,
-    harmonyWeight: 0.48,
-    harmonyTimbres: ['ep_rhodes', 'synth_ambient_pad_lush', 'synth'],
+    harmonyChance: 0.40,
+    harmonyWeight: 0.44,
+    harmonyTimbres: ['ep_rhodes', 'guitarChords', 'synth_ambient_pad_lush'],
     melodyDefaultTimbre: 'synth',
     melodyPeakTimbre: 'guitar_shineOn',
     melodyAttack: 0.015,
@@ -81,9 +81,9 @@ const STYLE_PROFILES: Record<PsybientStyleId, PsybientStyleProfile> = {
     accompKeepProb: 0.66,
     accompBarChance: 0.82,
     monoCollapseChance: 0.30,
-    harmonyChance: 0.50,
-    harmonyWeight: 0.50,
-    harmonyTimbres: ['ep_rhodes', 'violin', 'synth'],
+    harmonyChance: 0.42,
+    harmonyWeight: 0.46,
+    harmonyTimbres: ['ep_rhodes', 'guitarChords', 'violin'],
     melodyDefaultTimbre: 'guitar_shineOn',
     melodyPeakTimbre: 'guitar_shineOn',
     melodyAttack: 0.012,
@@ -107,9 +107,9 @@ const STYLE_PROFILES: Record<PsybientStyleId, PsybientStyleProfile> = {
     accompKeepProb: 0.62,
     accompBarChance: 0.80,
     monoCollapseChance: 0.25,
-    harmonyChance: 0.52,
-    harmonyWeight: 0.50,
-    harmonyTimbres: ['ep_rhodes', 'synth_ambient_pad_lush', 'organ_soft_jazz'],
+    harmonyChance: 0.42,
+    harmonyWeight: 0.44,
+    harmonyTimbres: ['ep_rhodes', 'guitarChords', 'organ_soft_jazz'],
     melodyDefaultTimbre: 'ep_rhodes',
     melodyPeakTimbre: 'synth',
     melodyAttack: 0.018,
@@ -133,9 +133,9 @@ const STYLE_PROFILES: Record<PsybientStyleId, PsybientStyleProfile> = {
     accompKeepProb: 0.72,
     accompBarChance: 0.88,
     monoCollapseChance: 0.20,
-    harmonyChance: 0.46,
-    harmonyWeight: 0.48,
-    harmonyTimbres: ['ep_rhodes', 'synth', 'guitarChords'],
+    harmonyChance: 0.40,
+    harmonyWeight: 0.44,
+    harmonyTimbres: ['ep_rhodes', 'guitarChords', 'synth'],
     melodyDefaultTimbre: 'synth',
     melodyPeakTimbre: 'ep_rhodes',
     melodyAttack: 0.010,
@@ -159,9 +159,9 @@ const STYLE_PROFILES: Record<PsybientStyleId, PsybientStyleProfile> = {
     accompKeepProb: 0.60,
     accompBarChance: 0.78,
     monoCollapseChance: 0.35,
-    harmonyChance: 0.42,
-    harmonyWeight: 0.52,
-    harmonyTimbres: ['violin', 'ep_rhodes', 'synth'],
+    harmonyChance: 0.38,
+    harmonyWeight: 0.46,
+    harmonyTimbres: ['violin', 'guitarChords', 'ep_rhodes'],
     melodyDefaultTimbre: 'synth',
     melodyPeakTimbre: 'guitar_muffLead',
     melodyAttack: 0.010,
@@ -211,7 +211,9 @@ export function wrapPsybientNote(midi: number, profile: PsybientStyleProfile): n
 }
 
 function seededRand(seed: number, salt: number): number {
-  return calculateMusiNum(seed, 31, salt, 1000) / 1000;
+  let x = (Math.imul(seed | 0, 374761393) + Math.imul(salt | 0, 668265263)) | 0;
+  x = Math.imul(x ^ (x >>> 13), 1274126177);
+  return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 }
 
 /**
@@ -531,34 +533,56 @@ export function renderPsybientArpeggio(
   profile: PsybientStyleProfile,
   seed: number
 ): FractalEvent[] {
-  if (seededRand(seed + epoch, 307) > profile.arpDensity) return [];
+  // Разряженный пианист без фанатизма: дышащие паузы между тактами, 2–3 ноты на активный такт.
+  const sparseChance = clamp(profile.arpDensity * 0.62, 0.36, 0.56);
+  if (epoch % 2 === 1 && tension < 0.62 && seededRand(seed + epoch, 309) > 0.32) return [];
+  if (seededRand(seed + epoch, 307) > sparseChance) return [];
+
   const root = chord.rootNote + 12;
-  const scale = chord.chordType === 'minor' ? [0, 3, 7, 10, 12, 15] : [0, 4, 7, 11, 12, 14];
-  const slots = [0, 1.5, 2.25, 4.5, 6, 7.5, 8.25, 10.5];
-  const count = Math.max(3, Math.round(slots.length * clamp(0.45 + tension * 0.40, 0.45, 0.9)));
+  const third = chord.chordType === 'minor' ? 3 : 4;
+  const seventh = chord.chordType === 'minor' ? 10 : 11;
+  const scale = [0, third, 7, seventh, 12, 12 + third];
+  const slots = epoch % 2 === 0 ? [1.5, 6.0, 9.75] : [3.0, 7.5, 10.5];
+  const count = tension > 0.68 ? 3 : 2;
 
   const events: FractalEvent[] = [];
   for (let i = 0; i < count; i++) {
-    const t = slots[(i + (epoch % 2)) % slots.length];
-    const deg = scale[(i + epoch + calculateMusiNum(epoch, 19, seed, 3)) % scale.length];
-    const octavePop = (i % 4 === 3 && tension > 0.4) ? 12 : 0;
+    const t = slots[i];
+    const deg = scale[(i * 2 + epoch + calculateMusiNum(epoch, 19, seed, 2)) % scale.length];
     events.push({
       type: 'pianoAccompaniment',
-      note: wrapPsybientNote(root + deg + octavePop, profile),
+      note: wrapPsybientNote(root + deg, profile),
       time: t * TICK_TO_BEAT,
-      duration: 0.42 * TICK_TO_BEAT,
-      weight: clamp(0.40 + (i % 2 === 0 ? 0.10 : 0) + tension * 0.10, 0.30, 0.68),
+      duration: (i === count - 1 ? 1.8 : 1.1) * TICK_TO_BEAT,
+      weight: clamp(0.40 + (i === 0 ? 0.06 : 0) + tension * 0.08, 0.34, 0.56),
       technique: 'hit' as Technique,
       dynamics: 'mp' as Dynamics,
-      phrasing: 'staccato' as Phrasing,
-      pan: i % 2 === 0 ? -0.42 : 0.42,
+      phrasing: 'legato' as Phrasing,
+      pan: i % 2 === 0 ? -0.26 : 0.26,
       params: {
-        attack: 0.008,
-        release: 0.48,
-        isPsybientArp: true,
+        attack: 0.012,
+        release: 0.95,
+        isPsybientSparsePiano: true,
       },
     });
   }
+
+  // Изредка — тихий двухзвучный аккорд вместо арпеджио на 1-й или 3-й доле.
+  if (seededRand(seed + epoch, 317) < 0.28) {
+    events.push({
+      type: 'pianoAccompaniment',
+      note: wrapPsybientNote(root + third, profile),
+      time: slots[0] * TICK_TO_BEAT,
+      duration: 2.2 * TICK_TO_BEAT,
+      weight: 0.36,
+      technique: 'hit' as Technique,
+      dynamics: 'p' as Dynamics,
+      phrasing: 'legato' as Phrasing,
+      pan: 0.14,
+      params: { attack: 0.014, release: 1.0, isPsybientSparsePiano: true },
+    });
+  }
+
   return events;
 }
 
@@ -611,6 +635,8 @@ export function renderPsybientHarmony(
   profile: PsybientStyleProfile,
   seed: number
 ): { events: FractalEvent[]; timbre: string } | null {
+  // Разряженные аккорды с паузами между тактами, без перегруза микса.
+  if (epoch % 2 === 1 && tension < 0.72) return null;
   if (seededRand(seed + epoch, 401) > profile.harmonyChance) return null;
 
   const timbreIdx = calculateMusiNum(Math.floor(epoch / 4), 29, seed, profile.harmonyTimbres.length);
@@ -618,24 +644,45 @@ export function renderPsybientHarmony(
   const root = chord.rootNote + 12;
   const third = chord.chordType === 'minor' ? 3 : 4;
   const seventh = chord.chordType === 'minor' ? 10 : 11;
+  const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const pc = ((chord.rootNote % 12) + 12) % 12;
+  const chordName = names[pc] + (chord.chordType === 'minor' ? 'm' : '');
 
-  // На тёплых пэдах и скрипках даём длинный интервал/тризвучие; в dark на пике добавляем напряжение.
+  if (timbre === 'guitarChords' || timbre === 'yamahaChords') {
+    const events: FractalEvent[] = [{
+      type: 'harmony',
+      note: wrapPsybientNote(root, profile),
+      time: epoch % 4 === 2 ? 1.0 : 0,
+      duration: 2.9,
+      weight: clamp(profile.harmonyWeight + tension * 0.08, 0.36, 0.60),
+      technique: 'hit' as Technique,
+      dynamics: tension > 0.65 ? 'mf' : 'p',
+      phrasing: 'legato' as Phrasing,
+      chordName,
+      params: { chordName, psybientHarmony: true },
+    }];
+    return { events, timbre };
+  }
+
+  // На тёплых пэдах/родесе/скрипках — мягкое дышащее тризвучие (без нагромождения).
   const intervals = (profile.id === 'kalya_monolake' && tension > 0.70)
     ? [0, 3, 6]
-    : [0, third, 7, ...(tension > 0.45 ? [seventh] : [])];
+    : [0, third, 7, ...(tension > 0.60 ? [seventh] : [])];
 
   const events: FractalEvent[] = intervals.map((iv, i) => ({
     type: 'harmony',
     note: wrapPsybientNote(root + iv, profile),
-    time: i === 0 ? 0 : 0.12 * i,
-    duration: 3.85,
-    weight: clamp(profile.harmonyWeight + tension * 0.10 - i * 0.04, 0.36, 0.76),
+    time: i === 0 ? 0 : 0.14 * i,
+    duration: 3.3,
+    weight: clamp(profile.harmonyWeight + tension * 0.08 - i * 0.04, 0.30, 0.60),
     technique: 'swell' as Technique,
-    dynamics: tension > 0.65 ? 'mf' : 'p',
+    dynamics: tension > 0.68 ? 'mf' : 'p',
     phrasing: 'legato' as Phrasing,
+    chordName,
     params: {
-      attack: timbre === 'violin' ? 0.55 : 0.35,
-      release: 2.2,
+      attack: timbre === 'violin' ? 0.50 : 0.28,
+      release: 1.8,
+      chordName,
       psybientHarmony: true,
     },
   }));

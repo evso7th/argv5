@@ -79,15 +79,15 @@ const AMBIENT_PROFILES: Record<AmbientStyleId, AmbientStyleProfile> = {
     accompBarChance: 0.96,
     padTimbre: 'synth_ambient_pad_lush',
     padWeight: 0.56,
-    arpTimbre: 'ep_rhodes_warm',
-    arpChance: 0.68,
-    arpDensity: 0.50,
+    arpTimbre: 'ep_rhodes',
+    arpChance: 0.64,
+    arpDensity: 0.44,
     melodyDefaultTimbre: 'guitar_shineOn',
     melodyPeakTimbre: 'guitar_shineOn',
     melodyAttack: 0.035,
     melodyRelease: 2.6,
     harmonySpiceChance: 0.34,
-    harmonySpiceWeight: 0.42,
+    harmonySpiceWeight: 0.38,
     harmonyTimbres: ['guitarChords', 'yamahaChords'],
     percStyle: 'horizon_bells',
     bassStyle: 'wright_drone',
@@ -101,20 +101,20 @@ const AMBIENT_PROFILES: Record<AmbientStyleId, AmbientStyleProfile> = {
     id: 'good_earth_prog',
     label: 'Good Earth Space Prog',
     melodyCeiling: 84, // C6 — светлый пасторальный простор
-    melodyFloor: 55,
+    melodyFloor: 60,
     accompKeepProb: 0.88,
     accompBarChance: 0.96,
     padTimbre: 'synth_ambient_pad_lush',
-    padWeight: 0.54,
-    arpTimbre: 'ep_rhodes_warm',
-    arpChance: 0.82,
-    arpDensity: 0.68,
+    padWeight: 0.48,
+    arpTimbre: 'ep_rhodes',
+    arpChance: 0.72,
+    arpDensity: 0.56,
     melodyDefaultTimbre: 'guitar_shineOn',
-    melodyPeakTimbre: 'synth',
+    melodyPeakTimbre: 'organ_soft_jazz',
     melodyAttack: 0.02,
     melodyRelease: 2.2,
-    harmonySpiceChance: 0.42,
-    harmonySpiceWeight: 0.44,
+    harmonySpiceChance: 0.38,
+    harmonySpiceWeight: 0.40,
     harmonyTimbres: ['yamahaChords', 'guitarChords'],
     percStyle: 'pastoral_pulse',
     bassStyle: 'earth_pulse',
@@ -127,21 +127,21 @@ const AMBIENT_PROFILES: Record<AmbientStyleId, AmbientStyleProfile> = {
   echoes_moon: {
     id: 'echoes_moon',
     label: 'Echoes of the Moon',
-    melodyCeiling: 81, // A5 — глубокая кинематографичная певучесть
-    melodyFloor: 52,
+    melodyCeiling: 82, // Bb5 — глубокая кинематографичная певучесть
+    melodyFloor: 57,
     accompKeepProb: 0.82,
     accompBarChance: 0.94,
     padTimbre: 'synth_ambient_pad_lush',
-    padWeight: 0.58,
-    arpTimbre: 'ep_rhodes_warm',
-    arpChance: 0.72,
-    arpDensity: 0.55,
+    padWeight: 0.50,
+    arpTimbre: 'ep_rhodes',
+    arpChance: 0.66,
+    arpDensity: 0.48,
     melodyDefaultTimbre: 'guitar_shineOn',
     melodyPeakTimbre: 'guitar_muffLead',
     melodyAttack: 0.03,
     melodyRelease: 2.8,
-    harmonySpiceChance: 0.36,
-    harmonySpiceWeight: 0.40,
+    harmonySpiceChance: 0.32,
+    harmonySpiceWeight: 0.36,
     harmonyTimbres: ['guitarChords', 'telecasterChords', 'violin'],
     percStyle: 'deep_toms',
     bassStyle: 'moon_swell',
@@ -155,20 +155,20 @@ const AMBIENT_PROFILES: Record<AmbientStyleId, AmbientStyleProfile> = {
     id: 'solar_prog',
     label: 'Solar Prog',
     melodyCeiling: 84, // C6 — светлые прог-мелодии
-    melodyFloor: 57,
+    melodyFloor: 60,
     accompKeepProb: 0.88,
     accompBarChance: 0.96,
     padTimbre: 'organ_soft_jazz',
-    padWeight: 0.52,
-    arpTimbre: 'ep_rhodes_warm',
-    arpChance: 0.88,
-    arpDensity: 0.78,
-    melodyDefaultTimbre: 'synth',
+    padWeight: 0.46,
+    arpTimbre: 'ep_rhodes',
+    arpChance: 0.76,
+    arpDensity: 0.62,
+    melodyDefaultTimbre: 'guitar_shineOn',
     melodyPeakTimbre: 'guitar_shineOn',
     melodyAttack: 0.015,
-    melodyRelease: 1.9,
-    harmonySpiceChance: 0.46,
-    harmonySpiceWeight: 0.46,
+    melodyRelease: 2.0,
+    harmonySpiceChance: 0.40,
+    harmonySpiceWeight: 0.40,
     harmonyTimbres: ['guitarChords', 'yamahaChords'],
     percStyle: 'solar_groove',
     bassStyle: 'solar_glide',
@@ -181,21 +181,21 @@ const AMBIENT_PROFILES: Record<AmbientStyleId, AmbientStyleProfile> = {
   cosmic_monolith: {
     id: 'cosmic_monolith',
     label: 'Cosmic Monolith',
-    melodyCeiling: 79, // G5 — мрачный поющий сустейн без визга
-    melodyFloor: 48,
+    melodyCeiling: 81, // A5 — мрачный поющий сустейн без визга
+    melodyFloor: 55,
     accompKeepProb: 0.78,
     accompBarChance: 0.92,
     padTimbre: 'synth_ambient_pad_lush',
-    padWeight: 0.60,
-    arpTimbre: 'ep_rhodes_warm',
-    arpChance: 0.56,
-    arpDensity: 0.48,
+    padWeight: 0.52,
+    arpTimbre: 'ep_rhodes',
+    arpChance: 0.50,
+    arpDensity: 0.42,
     melodyDefaultTimbre: 'guitar_muffLead',
-    melodyPeakTimbre: 'synth',
+    melodyPeakTimbre: 'guitar_shineOn',
     melodyAttack: 0.025,
     melodyRelease: 2.5,
-    harmonySpiceChance: 0.34,
-    harmonySpiceWeight: 0.44,
+    harmonySpiceChance: 0.30,
+    harmonySpiceWeight: 0.38,
     harmonyTimbres: ['telecasterChords', 'guitarChords'],
     percStyle: 'monolith_poly',
     bassStyle: 'monolith_sub',
@@ -268,10 +268,10 @@ export function renderAmbientPadChords(
       ? [0, 3, 6, 10]
       : [0, third, 7, tension > 0.42 ? seventh : 12, ...(tension > 0.68 ? [add9] : [])];
 
-  // Плавное дыхание по длительности — 1 широкий аккорд на такт с мягким арпеджированием атаки
+  // Держим пэд строго ниже солиста (C3–C5), чтобы парящая мелодия не тонула в середине
   const wrapPad = (midi: number) => {
     let n = midi;
-    while (n > 76) n -= 12;
+    while (n > 72) n -= 12;
     while (n < 48) n += 12;
     return n;
   };
@@ -281,7 +281,7 @@ export function renderAmbientPadChords(
     note: wrapPad(root + iv),
     time: idx * 0.09,
     duration: 3.9,
-    weight: clamp(profile.padWeight + tension * 0.08 - idx * 0.035, 0.34, 0.72),
+    weight: clamp(profile.padWeight + tension * 0.06 - idx * 0.04, 0.28, 0.62),
     technique: 'swell' as Technique,
     dynamics: tension > 0.6 ? 'mp' : 'p',
     phrasing: 'legato' as Phrasing,
@@ -313,25 +313,28 @@ export function renderAmbientArpeggio(
   const slots = profile.percStyle === 'monolith_poly'
     ? [0, 2.4, 4.8, 7.2, 9.6]
     : [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5];
-  const count = Math.max(2, Math.round(slots.length * clamp(profile.arpDensity * (0.65 + tension * 0.45), 0.3, 1.0)));
+  const barIn4 = ((epoch % 4) + 4) % 4;
+  // На такте кульминации (3-й такт фразы) чуть разрежаем арпеджио, давая место солисту
+  const countCap = barIn4 === 2 ? Math.min(4, Math.max(2, Math.round(slots.length * 0.5))) : slots.length;
+  const count = Math.min(countCap, Math.max(2, Math.round(slots.length * clamp(profile.arpDensity * (0.62 + tension * 0.38), 0.28, 0.88))));
 
   const events: FractalEvent[] = [];
   for (let i = 0; i < count; i++) {
     const t = slots[i];
-    const deg = scale[(i + (epoch % 2) + calculateMusiNum(epoch, 19, seed, 3)) % scale.length];
+    const deg = scale[(i + (epoch % 2) + Math.floor(seededRand(seed + epoch, 223 + i) * 3)) % scale.length];
     events.push({
       type: 'pianoAccompaniment',
-      note: wrapAmbientNote(root + deg, profile),
+      note: wrapAmbientNote(root + deg - (i % 2 === 0 ? 12 : 0), { ...profile, melodyFloor: 48, melodyCeiling: 74 }),
       time: t * TICK_TO_BEAT,
       duration: 1.35 * TICK_TO_BEAT,
-      weight: clamp(0.40 + (i % 2 === 0 ? 0.08 : 0) + tension * 0.12, 0.30, 0.68),
+      weight: clamp(0.30 + (i % 2 === 0 ? 0.06 : 0) + tension * 0.09, 0.24, 0.52),
       technique: 'swell' as Technique,
-      dynamics: 'mp' as Dynamics,
+      dynamics: 'p' as Dynamics,
       phrasing: 'legato' as Phrasing,
       pan: i % 2 === 0 ? -0.34 : 0.34,
       params: {
         attack: 0.03,
-        release: 1.55,
+        release: 1.45,
         isAmbientArp: true,
       },
     });
@@ -340,8 +343,8 @@ export function renderAmbientArpeggio(
 }
 
 /**
- * Парящая психоделическо-прогрессивная мелодия-фолбэк (Shine On / Good Earth),
- * с «дыханием» (длинными нотами и паузами между фразами).
+ * 4-тактовая певучая тема поверх текстур (подход Shine On You Crazy Diamond /
+ * Give Me the Good Earth / Rick Wakeman): мотив → ответ → парящая кульминация → разрешение.
  */
 export function renderAmbientFallbackMelody(
   epoch: number,
@@ -350,46 +353,156 @@ export function renderAmbientFallbackMelody(
   profile: AmbientStyleProfile,
   seed: number
 ): FractalEvent[] {
+  const phraseIdx = Math.floor(epoch / 4);
   const barIn4 = ((epoch % 4) + 4) % 4;
-  // В 4-м такте оставляем немного больше воздуха, чтобы мотив «дышал»
-  const isBreathBar = barIn4 === 3 && tension < 0.62;
   const root = chord.rootNote + 12;
   const isMinor = chord.chordType === 'minor';
-  const scale =
-    profile.id === 'cosmic_monolith'
-      ? [0, 2, 3, 6, 7, 10, 12] // мрачная психоделика с редким ♭5
-      : isMinor
-        ? [0, 2, 3, 5, 7, 10, 12, 14] // дорийско-минорная певучесть Гилмора
-        : [0, 2, 4, 7, 9, 11, 12, 14]; // светлый прог-мажор (Good Earth / Camel)
 
-  const slots = isBreathBar
-    ? [0, 6]
-    : tension > 0.65
-      ? [0, 3, 6, 9]
-      : [0, 4.5, 7.5];
+  // Выбираем певучий архетип на целую 4-тактовую фразу (чтобы мелодия «помнила себя»).
+  const archetype = Math.floor(seededRand(seed + phraseIdx * 13, 701) * 4);
+  const liftOctave = seededRand(seed + phraseIdx * 7, 709) > 0.45 ? 12 : 0;
 
-  const phraseShift = calculateMusiNum(Math.floor(epoch / 4), 17, seed, 3);
-  const events: FractalEvent[] = [];
-  slots.forEach((t, i) => {
-    const stepIdx = (phraseShift + i * 2 + calculateMusiNum(epoch, 11 + i, seed, 3)) % scale.length;
-    const durTicks = i === slots.length - 1 ? 3.8 : 2.6;
-    events.push({
+  // Ладовые опоры: дорийско-минорная кантилена / светлый лидийско-мажорный простор / мрачный минор с ♭5.
+  const b3 = isMinor ? 3 : 4;
+  const b7 = isMinor ? 10 : 11;
+  const fourth = profile.id === 'cosmic_monolith' ? 6 : (isMinor ? 5 : 5);
+  const sixth = isMinor ? 9 : 9; // дорийская 6-я — узнаваемый оттенок Гилмора / Wakeman
+
+  // Схема одной ноты в такте: { b: доля (0..3.75), iv: полутоны от тоники, d: длительность в долях, w: сила, tech }
+  type NoteStep = { b: number; iv: number; d: number; w: number; tech: Technique; dyn?: Dynamics };
+  let barNotes: NoteStep[] = [];
+
+  if (archetype === 0) {
+    // 1. Gilmour Horizon (Shine On): длинные поющие входы, затактовый подъём, вершина на 3-м такте.
+    if (barIn4 === 0) {
+      barNotes = [
+        { b: 0.0, iv: 7, d: 2.3, w: 0.88, tech: 'vb', dyn: 'mf' },
+        { b: 2.5, iv: b3 + 12, d: 1.4, w: 0.92, tech: 'swell', dyn: 'mf' },
+      ];
+    } else if (barIn4 === 1) {
+      barNotes = [
+        { b: 0.0, iv: 12, d: 1.8, w: 0.86, tech: 'vb', dyn: 'mp' },
+        { b: 2.0, iv: 14, d: 0.7, w: 0.82, tech: 'slide', dyn: 'mp' },
+        { b: 2.75, iv: b3 + 12, d: 1.2, w: 0.90, tech: 'vb', dyn: 'mf' },
+      ];
+    } else if (barIn4 === 2) {
+      barNotes = [
+        { b: 0.0, iv: 19, d: 2.0, w: 0.96, tech: 'vb', dyn: 'f' },
+        { b: 2.25, iv: 14, d: 0.65, w: 0.86, tech: 'hit', dyn: 'mf' },
+        { b: 3.0, iv: 12 + b3, d: 1.0, w: 0.90, tech: 'vb', dyn: 'mf' },
+      ];
+    } else {
+      barNotes = [
+        { b: 0.0, iv: 14, d: 1.4, w: 0.84, tech: 'swell', dyn: 'mp' },
+        { b: 1.5, iv: 12, d: 2.4, w: 0.86, tech: 'vb', dyn: 'mp' },
+      ];
+    }
+  } else if (archetype === 1) {
+    // 2. Wakeman Cathedral: благородная певучая арка через 9-ю и 6-ю ступени.
+    if (barIn4 === 0) {
+      barNotes = [
+        { b: 0.0, iv: 12, d: 1.5, w: 0.86, tech: 'swell', dyn: 'mp' },
+        { b: 1.5, iv: 14, d: 1.0, w: 0.88, tech: 'hit', dyn: 'mf' },
+        { b: 2.5, iv: 12 + b3, d: 1.5, w: 0.92, tech: 'vb', dyn: 'mf' },
+      ];
+    } else if (barIn4 === 1) {
+      barNotes = [
+        { b: 0.0, iv: 12 + fourth, d: 1.3, w: 0.90, tech: 'hit', dyn: 'mf' },
+        { b: 1.5, iv: 19, d: 1.4, w: 0.94, tech: 'vb', dyn: 'mf' },
+        { b: 3.0, iv: 12 + sixth, d: 1.0, w: 0.88, tech: 'swell', dyn: 'mf' },
+      ];
+    } else if (barIn4 === 2) {
+      barNotes = [
+        { b: 0.0, iv: 12 + b7, d: 1.1, w: 0.92, tech: 'hit', dyn: 'f' },
+        { b: 1.25, iv: 24, d: 1.9, w: 0.98, tech: 'vb', dyn: 'f' },
+        { b: 3.25, iv: 19, d: 0.75, w: 0.84, tech: 'slide', dyn: 'mf' },
+      ];
+    } else {
+      barNotes = [
+        { b: 0.0, iv: 12 + sixth, d: 1.1, w: 0.84, tech: 'hit', dyn: 'mp' },
+        { b: 1.25, iv: 19, d: 2.6, w: 0.88, tech: 'vb', dyn: 'mp' },
+      ];
+    }
+  } else if (archetype === 2) {
+    // 3. Good Earth Lyrical: светлый перекличковый мотив «вопрос — ответ — полёт — покой».
+    if (barIn4 === 0) {
+      barNotes = [
+        { b: 0.5, iv: 7, d: 0.75, w: 0.82, tech: 'hit', dyn: 'mp' },
+        { b: 1.25, iv: 12, d: 0.9, w: 0.86, tech: 'hit', dyn: 'mp' },
+        { b: 2.25, iv: 14, d: 1.65, w: 0.90, tech: 'vb', dyn: 'mf' },
+      ];
+    } else if (barIn4 === 1) {
+      barNotes = [
+        { b: 0.5, iv: 12, d: 0.75, w: 0.84, tech: 'hit', dyn: 'mp' },
+        { b: 1.25, iv: 12 + b3, d: 0.9, w: 0.88, tech: 'hit', dyn: 'mf' },
+        { b: 2.25, iv: 19, d: 1.65, w: 0.92, tech: 'vb', dyn: 'mf' },
+      ];
+    } else if (barIn4 === 2) {
+      barNotes = [
+        { b: 0.0, iv: 12 + sixth, d: 0.65, w: 0.88, tech: 'hit', dyn: 'mf' },
+        { b: 0.75, iv: 19, d: 0.65, w: 0.90, tech: 'hit', dyn: 'mf' },
+        { b: 1.5, iv: 12 + b7, d: 1.2, w: 0.94, tech: 'vb', dyn: 'f' },
+        { b: 2.75, iv: 19, d: 1.2, w: 0.88, tech: 'swell', dyn: 'mf' },
+      ];
+    } else {
+      barNotes = [
+        { b: 0.0, iv: 12 + b3, d: 1.3, w: 0.84, tech: 'hit', dyn: 'mp' },
+        { b: 1.5, iv: 14, d: 2.4, w: 0.86, tech: 'vb', dyn: 'mp' },
+      ];
+    }
+  } else {
+    // 4. Starlight Long-Line: максимально широкие «дышащие» линии с затактовой искрой.
+    if (barIn4 === 0) {
+      barNotes = [
+        { b: 0.0, iv: 12, d: 3.1, w: 0.90, tech: 'vb', dyn: 'mf' },
+        { b: 3.25, iv: 14, d: 0.7, w: 0.80, tech: 'swell', dyn: 'mp' },
+      ];
+    } else if (barIn4 === 1) {
+      barNotes = [
+        { b: 0.0, iv: 19, d: 2.8, w: 0.92, tech: 'vb', dyn: 'mf' },
+        { b: 3.0, iv: 12 + fourth, d: 0.9, w: 0.82, tech: 'slide', dyn: 'mp' },
+      ];
+    } else if (barIn4 === 2) {
+      barNotes = [
+        { b: 0.0, iv: 12 + b3, d: 1.6, w: 0.90, tech: 'swell', dyn: 'mf' },
+        { b: 1.75, iv: 19, d: 2.15, w: 0.96, tech: 'vb', dyn: 'f' },
+      ];
+    } else {
+      barNotes = [
+        { b: 0.0, iv: 12 + b7, d: 1.2, w: 0.86, tech: 'hit', dyn: 'mp' },
+        { b: 1.5, iv: 12, d: 2.4, w: 0.84, tech: 'vb', dyn: 'mp' },
+      ];
+    }
+  }
+
+  // Лёгкая вариация орнамента между фразами без потери темы.
+  const singingProfile: AmbientStyleProfile = {
+    ...profile,
+    melodyFloor: Math.max(profile.melodyFloor, 62), // D4 — всегда выше пэда (C3–C5)
+    melodyCeiling: Math.max(profile.melodyCeiling, 83),
+  };
+
+  return barNotes.map((n, i) => {
+    const jitter = i > 0 ? (seededRand(seed + epoch, 730 + i) - 0.5) * 0.08 : 0;
+    const octBoost = n.iv >= 19 ? 0 : liftOctave;
+    const rawMidi = root + n.iv + (root + n.iv + octBoost <= singingProfile.melodyCeiling ? octBoost : 0);
+    return {
       type: 'melody',
-      note: wrapAmbientNote(root + scale[stepIdx], profile),
-      time: t * TICK_TO_BEAT,
-      duration: durTicks * TICK_TO_BEAT,
-      weight: clamp(0.76 + tension * 0.16 + (i === 0 ? 0.04 : 0), 0.70, 0.98),
-      technique: (i === 0 || i === slots.length - 1 ? 'vb' : 'swell') as Technique,
-      dynamics: tension > 0.62 ? 'mf' : 'mp',
+      note: wrapAmbientNote(rawMidi, singingProfile),
+      time: clamp(n.b + jitter, 0, 3.75),
+      duration: Math.max(0.55, n.d),
+      weight: clamp(n.w * (0.94 + tension * 0.08), 0.78, 1.04),
+      technique: n.tech,
+      dynamics: n.dyn || (tension > 0.60 ? 'mf' : 'mp'),
       phrasing: 'legato' as Phrasing,
       params: {
-        attack: profile.melodyAttack,
+        attack: Math.min(profile.melodyAttack, 0.03),
         release: profile.melodyRelease,
+        isAmbientSingingTheme: true,
+        themeArchetype: archetype,
       },
-    });
+    };
   });
-
-  return events;
 }
 
 /**

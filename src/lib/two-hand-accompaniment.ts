@@ -70,22 +70,27 @@ const isDownbeat = (time: number): boolean => {
  */
 export function generateLeftHandLayer(ctx: TwoHandContext): FractalEvent[] {
   const g = String(ctx.genre || 'ambient').toLowerCase();
+  const isCyberBlues = g === 'cyber_blues';
+  const isDarkTrance = (g === 'trance' && String(ctx.mood || '').toLowerCase() === 'dark') || g === 'foundry';
   const target: InstrumentPart = ctx.target ?? 'accompaniment';
   const constrain = ctx.constrainNote ?? defaultConstrainLeftHand;
-  const maxNotes = clamp(ctx.maxNotes ?? 4, 1, 6);
+  const maxNotes = (isCyberBlues || isDarkTrance)
+    ? clamp(ctx.maxNotes ?? 12, 1, 16)
+    : clamp(ctx.maxNotes ?? 4, 1, 6);
   const tension = clamp(ctx.tension ?? 0.5, 0, 1);
   const occupied = buildOccupiedSet(ctx.rightHandEvents);
 
   // "Дыхание": на совсем низком напряжении и не в паузе солиста иногда пропускаем такт
-  if (tension < 0.2 && !ctx.isSoloistResting && ctx.epoch % 4 === 3) {
+  // Для Cyber Blues и Dark Trance не пропускаем такты, пока играет бас — держим гипнотическую/тяжёлую основу.
+  if (!isCyberBlues && !isDarkTrance && tension < 0.2 && !ctx.isSoloistResting && ctx.epoch % 4 === 3) {
     return [];
   }
 
   let candidates: FractalEvent[] = [];
 
-  const isDarkTrance = g === 'trance' && String(ctx.mood || '').toLowerCase() === 'dark';
-
-  if (g === 'cyber_blues' || g === 'blues' || isDarkTrance) {
+  if (isDarkTrance) {
+    candidates = buildDarkTranceLeftHand(ctx, target, maxNotes, tension);
+  } else if (g === 'cyber_blues' || g === 'blues') {
     candidates = buildBluesLeftHand(ctx, target, constrain, maxNotes, tension);
   } else if (g === 'ambient' || g === 'psybient') {
     candidates = buildAmbientArpLeftHand(ctx, target, constrain, Math.min(maxNotes, 3), tension);
@@ -122,15 +127,22 @@ function buildBluesLeftHand(
   tension: number
 ): FractalEvent[] {
   const { bassEvents, epoch, seed, chord, isSoloistResting, melodyNoteCount = 0 } = ctx;
-  const shouldPlayAnswer =
-    (isSoloistResting || melodyNoteCount <= 1) &&
-    (bassEvents.length === 0 || epoch % 2 === 1);
-
   const isCyberBlues = String(ctx.genre || '').toLowerCase() === 'cyber_blues';
+  // Для Cyber Blues всегда дублируем бас по максимуму; answer — только когда баса вообще нет.
+  const shouldPlayAnswer = isCyberBlues
+    ? bassEvents.length === 0
+    : (isSoloistResting || melodyNoteCount <= 1) && (bassEvents.length === 0 || epoch % 2 === 1);
+
+  const constrainCyberUnison = (midi: number): number => {
+    let n = Math.round(midi);
+    while (n < 31) n += 12; // G1: держим полный диапазон баса для максимального унисона
+    while (n > 58) n -= 12; // A#3: держим ниже основной мелодии
+    return n;
+  };
   const constrainCyberBaritone = (midi: number): number => {
     let n = Math.round(midi);
-    while (n < 38) n += 12; // D2: нижняя граница чистого баритона без саб-гула
-    while (n > 58) n -= 12; // A#3: держим ниже основной мелодии
+    while (n < 38) n += 12; // D2: для генеративных answer-фраз при отсутствии баса
+    while (n > 58) n -= 12;
     return n;
   };
 
@@ -186,56 +198,194 @@ function buildBluesLeftHand(
   }
 
   const unisonDrive = isCyberBlues
-    ? clamp(0.70 + tension * 0.18, 0.66, 0.90)
+    ? clamp(0.80 + tension * 0.14, 0.78, 0.95)
     : clamp(0.38 + tension * 0.18, 0.3, 0.6);
-  const weightScale = isCyberBlues ? 0.78 : 0.58;
-  const weightCap = isCyberBlues ? 0.84 : 0.62;
-  const unisonAttack = isCyberBlues ? 0.004 : 0.015;
+  const weightScale = isCyberBlues ? 0.92 : 0.58;
+  const weightCap = isCyberBlues ? 1.0 : 0.62;
+  const unisonAttack = isCyberBlues ? 0.003 : 0.015;
 
-  return uniqueBass
-    .sort((a, b) => a.time - b.time)
-    .map(b => {
-      const baseNote = Math.round(b.note);
-      let leftNote: number;
-      let handRole = 'unison';
+  const isSparsePause = Boolean(isSoloistResting || melodyNoteCount <= 2);
+  const isHighTension = tension >= 0.70;
+  const isLowTension = tension < 0.35;
+  const maxSpicePerBar = isSparsePause ? 2 : 1;
+  let spiceUsed = 0;
 
-      if (isCyberBlues) {
-        if (baseNote >= 38) {
-          // D2 и выше: настоящий тяжёлый унисон с басом в одной октаве
-          leftNote = constrainCyberBaritone(baseNote);
-          handRole = 'baritone_unison';
-        } else if (tension >= 0.52 && baseNote + 7 >= 38) {
-          // Ниже D2 на напряжении: плотная низкая квинта вместо саб-басового гула
-          leftNote = constrainCyberBaritone(baseNote + 7);
-          handRole = 'low_fifth';
-        } else {
-          // Ниже D2 спокойно: собранное октавное удвоение
-          leftNote = constrainCyberBaritone(baseNote + 12);
-          handRole = 'octave_double';
+  const sortedBass = uniqueBass.sort((a, b) => a.time - b.time);
+
+  return sortedBass.map((b, idx) => {
+    const baseNote = Math.round(b.note);
+    let leftNote: number;
+    let handRole: string;
+    let weightMod = 1.0;
+
+    if (isCyberBlues) {
+      // Основа — полный прямой унисон с басом в той же октаве.
+      leftNote = constrainCyberUnison(baseNote);
+      handRole = 'max_bass_unison';
+
+      // Сильную первую долю всегда держим монолитным унисоном; специи — на остальных долях.
+      const canSpice = b.time >= 0.08 && spiceUsed < maxSpicePerBar;
+      if (canSpice) {
+        const roll = pseudoRand(seed, epoch, 300 + idx);
+        const isLastNote = idx === sortedBass.length - 1;
+        let spice: 'none' | 'fifth' | 'octave' = 'none';
+
+        if (isSparsePause) {
+          if (roll < 0.24) spice = 'octave';
+          else if (roll < 0.42) spice = 'fifth';
+        } else if (isHighTension) {
+          if (roll < 0.22) spice = 'fifth';
+          else if (roll < 0.34) spice = 'octave';
+        } else if (isLowTension) {
+          if (roll < 0.18) spice = 'octave';
+        } else if (isLastNote || !isDownbeat(b.time)) {
+          if (roll < 0.08) spice = 'fifth';
+          else if (roll < 0.12) spice = 'octave';
         }
-      } else {
-        leftNote = defaultConstrainLeftHand(baseNote + 12);
+
+        if (spice === 'fifth') {
+          leftNote = constrainCyberUnison(baseNote + 7);
+          handRole = 'fifth_spice';
+          weightMod = 1.04;
+          spiceUsed++;
+        } else if (spice === 'octave') {
+          leftNote = constrainCyberUnison(baseNote + 12);
+          handRole = 'octave_spice';
+          weightMod = 0.94;
+          spiceUsed++;
+        }
+      }
+    } else {
+      leftNote = defaultConstrainLeftHand(baseNote + 12);
+      handRole = 'unison';
+    }
+
+    return {
+      type: target,
+      note: leftNote,
+      time: b.time,
+      duration: clamp((b.duration || 0.4) * (isCyberBlues ? 0.92 : 0.85), 0.16, 1.8),
+      weight: clamp((b.weight || 0.85) * weightScale * weightMod, isCyberBlues ? 0.55 : 0.28, weightCap),
+      technique: 'pick',
+      dynamics: isCyberBlues ? 'ff' : 'mf',
+      phrasing: 'staccato',
+      pan: isCyberBlues ? -0.22 : -0.25,
+      params: {
+        attack: unisonAttack,
+        release: isCyberBlues ? 0.28 : 0.35,
+        drive: unisonDrive,
+        hand: 'left',
+        handRole
+      }
+    };
+  });
+}
+
+/**
+ * Dark Trance:
+ * - Основа: гипнотический прямой унисон с роллинг-басом (без блюзовых пауз-ответов).
+ * - Артикуляция: очень короткий gated/acid стаккато-импульс + чередующееся стерео-панорамирование (±0.26).
+ * - Специи: редкие октавные (+12) и квинтовые (+7) всплески по напряжению и паузам солиста.
+ */
+function buildDarkTranceLeftHand(
+  ctx: TwoHandContext,
+  target: InstrumentPart,
+  maxNotes: number,
+  tension: number
+): FractalEvent[] {
+  const { bassEvents, epoch, seed, isSoloistResting, melodyNoteCount = 0 } = ctx;
+  if (bassEvents.length === 0) return [];
+
+  const constrainDarkTrance = (midi: number): number => {
+    let n = Math.round(midi);
+    while (n < 28) n += 12; // E1: полный диапазон транс-баса
+    while (n > 55) n -= 12; // G3: ниже основной лид-мелодии
+    return n;
+  };
+
+  const uniqueBass: FractalEvent[] = [];
+  const seenTimes = new Set<number>();
+  const prioritized = [...bassEvents].sort((a, b) => {
+    const da = isDownbeat(a.time) ? 0 : 1;
+    const db = isDownbeat(b.time) ? 0 : 1;
+    if (da !== db) return da - db;
+    return (b.weight || 0) - (a.weight || 0);
+  });
+
+  for (const b of prioritized) {
+    const slot = Math.round(b.time * 8);
+    if (seenTimes.has(slot)) continue;
+    seenTimes.add(slot);
+    uniqueBass.push(b);
+    if (uniqueBass.length >= maxNotes) break;
+  }
+
+  const isSparsePause = Boolean(isSoloistResting || melodyNoteCount <= 2);
+  const isHighTension = tension >= 0.70;
+  const isLowTension = tension < 0.35;
+  const maxSpicePerBar = (isSparsePause || isHighTension) ? 2 : 1;
+  let spiceUsed = 0;
+
+  const sortedBass = uniqueBass.sort((a, b) => a.time - b.time);
+  const acidDrive = clamp(0.72 + tension * 0.18, 0.70, 0.92);
+
+  return sortedBass.map((b, idx) => {
+    const baseNote = Math.round(b.note);
+    let leftNote = constrainDarkTrance(baseNote);
+    let handRole = 'dark_trance_unison';
+    let weightMod = 1.0;
+
+    // Первую долю всегда держим железным унисоном с бочкой и басом.
+    const isOffbeat = !isDownbeat(b.time);
+    if (b.time >= 0.08 && spiceUsed < maxSpicePerBar) {
+      const roll = pseudoRand(seed, epoch, 500 + idx);
+      let spice: 'none' | 'octave' | 'fifth' = 'none';
+
+      if (isHighTension && isOffbeat) {
+        if (roll < 0.24) spice = 'octave';
+        else if (roll < 0.36) spice = 'fifth';
+      } else if (isSparsePause && isOffbeat) {
+        if (roll < 0.20) spice = 'octave';
+        else if (roll < 0.34) spice = 'fifth';
+      } else if (isLowTension && isOffbeat) {
+        if (roll < 0.18) spice = 'octave';
+      } else if (isOffbeat) {
+        if (roll < 0.08) spice = 'octave';
+        else if (roll < 0.12) spice = 'fifth';
       }
 
-      return {
-        type: target,
-        note: leftNote,
-        time: b.time,
-        duration: clamp((b.duration || 0.4) * (isCyberBlues ? 0.72 : 0.85), 0.16, 1.2),
-        weight: clamp((b.weight || 0.8) * weightScale, 0.28, weightCap),
-        technique: 'pick',
-        dynamics: isCyberBlues ? 'f' : 'mf',
-        phrasing: 'staccato',
-        pan: isCyberBlues ? -0.28 : -0.25,
-        params: {
-          attack: unisonAttack,
-          release: isCyberBlues ? 0.24 : 0.35,
-          drive: unisonDrive,
-          hand: 'left',
-          handRole
-        }
-      };
-    });
+      if (spice === 'octave') {
+        leftNote = constrainDarkTrance(baseNote + 12);
+        handRole = 'acid_octave_spice';
+        weightMod = 0.98;
+        spiceUsed++;
+      } else if (spice === 'fifth') {
+        leftNote = constrainDarkTrance(baseNote + 7);
+        handRole = 'dark_fifth_spice';
+        weightMod = 1.04;
+        spiceUsed++;
+      }
+    }
+
+    return {
+      type: target,
+      note: leftNote,
+      time: b.time,
+      duration: clamp((b.duration || 0.25) * 0.80, 0.12, 0.72),
+      weight: clamp((b.weight || 0.85) * 0.96 * weightMod, 0.58, 1.0),
+      technique: 'hit',
+      dynamics: 'ff',
+      phrasing: 'staccato',
+      pan: idx % 2 === 0 ? -0.28 : 0.28, // гипнотическое чередование L/R вокруг центрального баса
+      params: {
+        attack: 0.002,
+        release: 0.16,
+        drive: acidDrive,
+        hand: 'left',
+        handRole
+      }
+    };
+  });
 }
 
 /**

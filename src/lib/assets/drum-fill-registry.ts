@@ -100,7 +100,7 @@ export class ShadowDrummer {
             return events.filter(e => e.time < stopTimeGate - 0.01);
         }
 
-        const isTrance = genre === 'psybient' || genre === 'foundry';
+        const isTrance = genre === 'psybient' || genre === 'foundry' || genre === 'trance';
         const isAmbient = genre === 'ambient';
         const isBluesLike = genre === 'blues' || genre === 'cyber_blues';
 

@@ -144,7 +144,7 @@ export class AmbientBrain {
 
         let filteredPool = effectiveAnchor
             ? poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor)
-            : poolToUse.filter(ax => (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).includes('ambient'));
+            : poolToUse.filter(ax => (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).some((g: any) => String(g || '').toLowerCase() === 'ambient'));
 
         if (filteredPool.length > 0) {
             let basePool = filteredPool.filter(ax => ax.role === 'melody');
@@ -157,9 +157,12 @@ export class AmbientBrain {
                         this.sessionAnchorId = normalizeStr(firstChoice.compositionId);
                         effectiveAnchor = this.sessionAnchorId;
                         filteredPool = poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor);
+                        let anchorBase = filteredPool.filter(ax => ax.role === 'melody');
+                        if (anchorBase.length === 0) anchorBase = filteredPool.filter(ax => ax.role && ax.role.toLowerCase().includes('accomp'));
+                        if (anchorBase.length > 0) basePool = anchorBase;
                     }
                 }
-                const selected = filteredPool.find(ax => !this.sessionAxiomHistory.includes(ax.id)) || filteredPool[0];
+                const selected = basePool.find(ax => !this.sessionAxiomHistory.includes(ax.id)) || basePool[0];
                 if (selected) {
                     this.sessionAxiomHistory.push(selected.id);
                     this.currentTrackName = selected.compositionId || getAmbientStyleProfile(this.mood).label;
@@ -262,7 +265,17 @@ export class AmbientBrain {
                 ? this.renderHeritageLayer(resChord, epoch, this.currentBassAxiom.phrase, 'bass', tension, mosaicBar, profile)
                 : [];
             const gBass = renderAmbientBass(epoch, resChord, tension, profile, (n) => this.constrainBassOctave(n));
-            const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'ambient');
+            const finalBass = ShadowBassist.render(
+                accompEvents,
+                hBass,
+                gBass,
+                (n) => this.constrainBassOctave(n),
+                navInfo,
+                resChord.rootNote,
+                'ambient',
+                epoch,
+                tension
+            );
             events.push(...finalBass);
         }
 
@@ -354,9 +367,13 @@ export class AmbientBrain {
         const isAccomp = type === 'accompaniment' || type === 'pianoAccompaniment';
         const isMelody = type === 'melody';
 
-        return mutated
-            .filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR)
-            .map(n => {
+        const melodyProfile: AmbientStyleProfile = isMelody
+            ? { ...profile, melodyFloor: Math.max(profile.melodyFloor, 62), melodyCeiling: Math.max(profile.melodyCeiling, 83) }
+            : profile;
+
+        const barNotes = mutated.filter(n => n.t >= offset && n.t < offset + TICKS_PER_BAR);
+        return barNotes
+            .map((n, idx) => {
                 const tickInBar = n.t - offset;
                 if (isAccomp && this.random.next() > profile.accompKeepProb) return null;
 
@@ -364,17 +381,27 @@ export class AmbientBrain {
                     ? chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0)
                     : chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0);
 
+                const isLastOrLong = idx === barNotes.length - 1 || (n.d || 0) >= 6;
+                const tech: Technique = isMelody
+                    ? ((n.tech || (isLastOrLong ? 'vb' : (idx === 0 ? 'swell' : 'hit'))) as Technique)
+                    : 'swell';
+                const dyn: Dynamics = isMelody
+                    ? ((isLastOrLong || tension > 0.58) ? 'mf' : 'mp')
+                    : 'p';
+
                 return {
                     type,
-                    note: type === 'bass' ? this.constrainBassOctave(rawMidi) : wrapAmbientNote(rawMidi, profile),
+                    note: type === 'bass' ? this.constrainBassOctave(rawMidi) : wrapAmbientNote(rawMidi, melodyProfile),
                     time: tickInBar * TICK_TO_BEAT,
-                    duration: Math.max(isMelody ? 0.65 : 0.35, n.d * TICK_TO_BEAT),
-                    weight: isMelody ? Math.min(0.95, 0.78 + tension * 0.14) : 0.52,
-                    technique: (isMelody ? 'vb' : 'swell') as Technique,
-                    dynamics: (isMelody ? (tension > 0.6 ? 'mf' : 'mp') : 'p') as Dynamics,
+                    duration: Math.max(isMelody ? 0.85 : 0.35, n.d * TICK_TO_BEAT),
+                    weight: isMelody
+                        ? Math.min(1.02, (isLastOrLong ? 0.90 : 0.82) + tension * 0.12)
+                        : (type === 'pianoAccompaniment' ? 0.44 : 0.48),
+                    technique: tech,
+                    dynamics: dyn,
                     phrasing: 'legato' as Phrasing,
                     params: {
-                        attack: isMelody ? profile.melodyAttack : 0.25,
+                        attack: isMelody ? Math.min(profile.melodyAttack, 0.03) : 0.25,
                         release: isMelody ? profile.melodyRelease : 2.2
                     }
                 };

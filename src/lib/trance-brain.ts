@@ -46,6 +46,8 @@ class SeededRNG {
   chance(p: number): boolean { return this.next() < p / 100; }
 }
 
+const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+
 export class TranceBrain {
   private seed: number = 0;
   private mood: Mood = 'calm';
@@ -150,15 +152,21 @@ export class TranceBrain {
         : pool.filter(ax => (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).some(g => ['trance', 'psybient', 'neurospace'].includes(String(g).toLowerCase())));
 
     if (filteredPool.length > 0) {
+      let activePool = filteredPool;
       if (!effectiveAnchor) {
           const firstChoice = filteredPool[calculateMusiNum(this.seed + epoch, 17, 0, filteredPool.length)];
           if (firstChoice) {
               this.sessionAnchorId = normalizeStr(firstChoice.compositionId);
               effectiveAnchor = this.sessionAnchorId;
+              activePool = pool.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor);
           }
       }
 
-      const selected = filteredPool.find(ax => !this.sessionAxiomHistory.includes(ax.id)) || filteredPool[0];
+      let basePool = activePool.filter(ax => String(ax.role || '').toLowerCase() === 'melody');
+      if (basePool.length === 0) basePool = activePool.filter(ax => ax.role && String(ax.role).toLowerCase().includes('accomp'));
+      if (basePool.length === 0) basePool = activePool;
+
+      const selected = basePool.find(ax => !this.sessionAxiomHistory.includes(ax.id)) || basePool[0];
       if (selected) {
         this.sessionAxiomHistory.push(selected.id);
         this.currentTrackName = selected.compositionId;
@@ -213,15 +221,17 @@ export class TranceBrain {
     const ensembleAnchor = this.axiomStartEpoch || 0;
     const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, totalTrackBars);
 
+    const isDarkTrance = this.mood === 'dark';
+
     let accompEvents: FractalEvent[] = [];
-    // #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности до 65% для лучшего заполнения пространства на мобильных.
-    if (this.rng.next() <= 0.65) {
-        const useMono = this.rng.next() < 0.8; 
+    // #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности до 65%; для Dark Trance — всегда держим ансамбль.
+    if (isDarkTrance || this.rng.next() <= 0.65) {
+        const useMono = !isDarkTrance && this.rng.next() < 0.8;
 
         this.currentAccompAxioms.forEach(ax => {
             const role = String(ax.role || '').toLowerCase();
             const isPiano = role.includes('piano');
-            if (isPiano && this.rng.next() > 0.6) return;
+            if (!isDarkTrance && isPiano && this.rng.next() > 0.6) return;
 
             let target: InstrumentPart | null = isPiano ? 'pianoAccompaniment' : 'accompaniment';
             if (target && hints[target]) {
@@ -240,8 +250,10 @@ export class TranceBrain {
 
     let finalBass: FractalEvent[] = [];
     if (hints.bass) {
-      const b = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, ensembleAnchor, mosaicBar) : this.renderTranceBass(resChord, epoch);
-      finalBass = ShadowBassist.render(accompEvents, b, [], (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'trance');
+      const b = this.currentBassAxiom.length > 0 ? this.renderHeritageBass(epoch, resChord, tension, ensembleAnchor, mosaicBar) : this.renderTranceBass(resChord, epoch, tension);
+      finalBass = isDarkTrance && this.currentBassAxiom.length > 0
+        ? b
+        : ShadowBassist.render(accompEvents, b, [], (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'trance');
       events.push(...finalBass);
     }
 
@@ -250,44 +262,222 @@ export class TranceBrain {
       if (this.currentPreferredInstrument) {
           instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument, tension, 'melody', 'trance');
       }
-      melodyEvents = this.currentAxiom.length > 0 ? this.renderHeritageMelody(epoch, resChord, tension, ensembleAnchor, mosaicBar) : this.renderTranceLead(resChord, epoch);
+      melodyEvents = this.currentAxiom.length > 0 ? this.renderHeritageMelody(epoch, resChord, tension, ensembleAnchor, mosaicBar) : this.renderTranceLead(resChord, epoch, tension);
       events.push(...melodyEvents);
     }
 
-    if (this.mood === 'dark' && hints.accompaniment) {
-      const leftHandEvents = generateLeftHandLayer({
-        genre: 'trance',
-        mood: this.mood,
-        epoch,
-        seed: this.seed,
-        tension,
-        chord: resChord,
-        bassEvents: finalBass,
-        rightHandEvents: accompEvents,
-        melodyNoteCount: melodyEvents.length,
-        target: 'accompaniment',
-        maxNotes: 4
-      });
-      events.push(...leftHandEvents);
+    if (isDarkTrance) {
+      // Настоящий трансовый драйв: 4x4 кик, offbeat-хэт, клэп/снейр и билдап-филлы
+      if (hints.drums) {
+        events.push(...this.renderDarkTranceDrums(epoch, tension));
+      }
+
+      // Аккордовая рама под мелодией
+      if (hints.harmony) {
+        events.push(...this.renderDarkTranceHarmony(resChord, epoch, tension));
+        instrumentOverrides.harmony = 'guitarChords';
+      }
+
+      // Кристальное тёмное пианино-украшение (если не пришло из Наследия)
+      const hasPiano = accompEvents.some(e => e.type === 'pianoAccompaniment');
+      if (hints.pianoAccompaniment && !hasPiano) {
+        events.push(...this.renderDarkTrancePianoDecoration(resChord, epoch, tension));
+      }
+
+      // Быстрый низкий тембр для чётко слышимого унисона левой руки (без ватного пада 1.4 с)
+      if (hints.accompaniment) {
+        instrumentOverrides.accompaniment = tension >= 0.65 ? 'foorgan' : 'fosynth';
+        const leftHandEvents = generateLeftHandLayer({
+          genre: 'trance',
+          mood: this.mood,
+          epoch,
+          seed: this.seed,
+          tension,
+          chord: resChord,
+          bassEvents: finalBass,
+          rightHandEvents: accompEvents,
+          melodyNoteCount: melodyEvents.length,
+          target: 'accompaniment',
+          maxNotes: Math.max(8, Math.min(12, finalBass.length))
+        });
+        events.push(...leftHandEvents);
+      }
     }
 
     events.push(...this.renderAtmosphericEvents(epoch, tension));
 
-    return { events, tension, trackName: this.currentTrackName, newBpm, instrumentOverrides, activeAxioms: { ensemble: 'Shadow Trance' } };
+    return {
+      events,
+      tension,
+      trackName: this.currentTrackName,
+      newBpm,
+      instrumentOverrides,
+      activeAxioms: { ensemble: isDarkTrance ? 'Dark Psy-Trance' : 'Shadow Trance' }
+    };
   }
 
-  private renderTranceBass(chord: GhostChord, epoch: number): FractalEvent[] {
+  private renderTranceBass(chord: GhostChord, epoch: number, tension: number = 0.6): FractalEvent[] {
     const root = this.constrainBassOctave(chord.rootNote - 12);
+    if (this.mood === 'dark') {
+      // Классический галоп psy/dark-trance K-b-b между ударами бочки 0, 3, 6, 9
+      const isTurn = epoch % 4 === 3;
+      const slots = [
+        { t: 1, iv: 0 }, { t: 2, iv: 0 },
+        { t: 4, iv: 0 }, { t: 5, iv: tension >= 0.68 ? 12 : 0 },
+        { t: 7, iv: 0 }, { t: 8, iv: isTurn ? 1 : 0 },
+        { t: 10, iv: isTurn ? 3 : 0 }, { t: 11, iv: isTurn ? 1 : 12 },
+      ];
+      return slots.map((s, i) => ({
+        type: 'bass',
+        note: this.constrainBassOctave(root + s.iv),
+        time: s.t * TICK_TO_BEAT,
+        duration: 0.24,
+        weight: i % 2 === 1 ? 0.94 : 0.86,
+        technique: 'pick' as Technique,
+        dynamics: 'ff' as Dynamics,
+        phrasing: 'staccato' as Phrasing,
+        params: { attack: 0.003, release: 0.14, drive: clamp(0.45 + tension * 0.2, 0.45, 0.68) }
+      }));
+    }
     return [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].map(t => ({
       type: 'bass', note: root, time: t * TICK_TO_BEAT, duration: 0.25, weight: 0.8, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
     }));
   }
 
-  private renderTranceLead(chord: GhostChord, epoch: number): FractalEvent[] {
+  private renderTranceLead(chord: GhostChord, epoch: number, tension: number = 0.6): FractalEvent[] {
+    if (this.mood === 'dark') {
+      // Выразительная мрачная фригийская тема (8 тактов)
+      const root = chord.rootNote + 12;
+      const motifs = [
+        [{ t: 0, iv: 0, d: 2.5 }, { t: 3, iv: 1, d: 2.0 }, { t: 6, iv: 3, d: 2.5 }, { t: 9, iv: 7, d: 2.5 }],
+        [{ t: 0, iv: 8, d: 2.5 }, { t: 3, iv: 7, d: 2.0 }, { t: 6, iv: 3, d: 2.5 }, { t: 9, iv: 1, d: 2.5 }],
+        [{ t: 0, iv: 0, d: 2.0 }, { t: 3, iv: 7, d: 2.0 }, { t: 6, iv: 10, d: 2.5 }, { t: 9, iv: 8, d: 2.5 }],
+        [{ t: 0, iv: 7, d: 2.5 }, { t: 3, iv: 5, d: 2.0 }, { t: 6, iv: 3, d: 2.0 }, { t: 9, iv: 1, d: 2.8 }],
+      ];
+      const phrase = motifs[epoch % motifs.length];
+      return phrase.map(n => ({
+        type: 'melody',
+        note: this.wrapMelody(root + n.iv),
+        time: n.t * TICK_TO_BEAT,
+        duration: n.d * TICK_TO_BEAT,
+        weight: clamp(0.92 + tension * 0.08, 0.90, 1.0),
+        technique: 'pick' as Technique,
+        dynamics: 'ff' as Dynamics,
+        phrasing: 'legato' as Phrasing,
+        pan: -0.08
+      }));
+    }
     const root = chord.rootNote + 12; const scale = [0, 3, 7, 10];
     return [0, 3, 6, 9].map(t => ({
       type: 'melody', note: this.wrapMelody(root + scale[t % 4]), time: t * TICK_TO_BEAT, duration: 0.5, weight: 0.9, technique: 'pick' as Technique, dynamics: 'f' as Dynamics, phrasing: 'legato' as Phrasing
     }));
+  }
+
+  private renderDarkTranceDrums(epoch: number, tension: number): FractalEvent[] {
+    const events: FractalEvent[] = [];
+
+    // 4x4 мощная бочка — фундамент транса
+    [0, 3, 6, 9].forEach(t => events.push({
+      type: 'drum_kick_reso' as any, note: 36, time: t * TICK_TO_BEAT, duration: 0.1,
+      weight: t === 0 ? 1.24 : 1.15, technique: 'hit' as Technique, dynamics: 'ff' as Dynamics, phrasing: 'staccato' as Phrasing
+    }));
+
+    // Фирменный открытый хэт на слабых долях (offbeat)
+    [1.5, 4.5, 7.5, 10.5].forEach(t => events.push({
+      type: 'drum_open_hh_top2' as any, note: 46, time: t * TICK_TO_BEAT, duration: 0.24,
+      weight: 0.54 + tension * 0.12, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
+    }));
+
+    // Мелкий закрытый хэт на движении (16-е / триольная пульсация)
+    [1, 2, 4, 5, 7, 8, 10, 11].forEach((t, i) => events.push({
+      type: 'drum_25693__walter_odington__hackney-hat-1' as any, note: 42, time: t * TICK_TO_BEAT, duration: 0.08,
+      weight: i % 2 === 0 ? 0.34 : 0.26, technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'staccato' as Phrasing,
+      pan: i % 2 === 0 ? -0.25 : 0.25
+    }));
+
+    // Жёсткий снейр на 2 и 4
+    [3, 9].forEach(t => events.push({
+      type: 'drum_snare' as any, note: 38, time: t * TICK_TO_BEAT, duration: 0.1,
+      weight: 0.92 + tension * 0.12, technique: 'hit' as Technique, dynamics: 'ff' as Dynamics, phrasing: 'staccato' as Phrasing
+    }));
+
+    // Крэш на начале 8-тактовой фразы или пике
+    if (epoch % 8 === 0 || tension > 0.80) {
+      events.push({
+        type: 'drum_crash2' as any, note: 49, time: 0, duration: 1.4,
+        weight: 0.72, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'legato' as Phrasing
+      });
+    }
+
+    // Билдап-филл на каждом 4-м такте (не дублируем основной снейр на тике 9)
+    if (epoch % 4 === 3) {
+      [10, 10.5, 11, 11.5].forEach((t, i) => events.push({
+        type: 'drum_snare' as any, note: 38, time: t * TICK_TO_BEAT, duration: 0.08,
+        weight: 0.68 + i * 0.1, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
+      }));
+    }
+
+    return events;
+  }
+
+  private renderDarkTranceHarmony(chord: GhostChord, epoch: number, tension: number): FractalEvent[] {
+    const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    const pc = ((chord.rootNote % 12) + 12) % 12;
+    const chordName = names[pc] + (chord.chordType === 'minor' ? 'm' : '');
+    const note = this.wrapMelody(chord.rootNote + 12);
+    const events: FractalEvent[] = [{
+      type: 'harmony',
+      note,
+      time: 0,
+      duration: 3.4,
+      weight: clamp(0.58 + tension * 0.14, 0.56, 0.78),
+      technique: 'hit' as Technique,
+      dynamics: 'f' as Dynamics,
+      phrasing: 'legato' as Phrasing,
+      chordName,
+      pan: 0.24,
+      params: { attack: 0.008 }
+    }];
+
+    if (tension >= 0.65 || epoch % 2 === 1) {
+      events.push({
+        type: 'harmony',
+        note,
+        time: 6 * TICK_TO_BEAT,
+        duration: 1.8,
+        weight: clamp(0.50 + tension * 0.12, 0.48, 0.68),
+        technique: 'hit' as Technique,
+        dynamics: 'mf' as Dynamics,
+        phrasing: 'staccato' as Phrasing,
+        chordName,
+        pan: -0.20,
+        params: { attack: 0.008 }
+      });
+    }
+    return events;
+  }
+
+  private renderDarkTrancePianoDecoration(chord: GhostChord, epoch: number, tension: number): FractalEvent[] {
+    const root = chord.rootNote + 12;
+    const scale = [0, 1, 3, 7, 8, 10, 12];
+    const slots = tension >= 0.62 ? [1.5, 4.5, 7.5, 10.5] : [1.5, 7.5];
+    return slots.map((t, i) => {
+      const iv = scale[(epoch + i * 2) % scale.length];
+      let note = root + iv;
+      while (note < 60) note += 12;
+      while (note > 84) note -= 12;
+      return {
+        type: 'pianoAccompaniment',
+        note,
+        time: t * TICK_TO_BEAT,
+        duration: 0.9,
+        weight: clamp(0.52 + tension * 0.14, 0.48, 0.72),
+        technique: 'hit' as Technique,
+        dynamics: 'mf' as Dynamics,
+        phrasing: 'legato' as Phrasing,
+        pan: i % 2 === 0 ? 0.3 : -0.3
+      };
+    });
   }
 
   private renderHeritageBass(epoch: number, chord: GhostChord, tension: number, ensembleAnchor: number, mosaicBar: number): FractalEvent[] {

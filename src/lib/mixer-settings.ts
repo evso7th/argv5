@@ -96,10 +96,11 @@ export const MIXER_SETTINGS = {
       sfx: 1.0,
     },
     ambient: {
-      melody: 0.85,
-      accompaniment: 0.85,
-      harmony: 0.85,
-      drums: 0.85,
+      melody: 1.25,             // парящая певучая мелодия поверх ландшафтов
+      accompaniment: 0.72,      // тёплые пэды — широкий фон без маскировки темы
+      pianoAccompaniment: 0.78, // прог-арпеджио/Rhodes ниже солиста
+      harmony: 0.72,            // теневая ритм-гитара — только краска
+      drums: 0.78,              // мягкая перкуссия сзади
     },
     blues: {
       melody: 0.75,
@@ -109,8 +110,11 @@ export const MIXER_SETTINGS = {
     },
     cyber_blues: {
       melody: 0.75,
-      accompaniment: 0.85,
+      accompaniment: 1.28, // +50% от прежних 0.85
       harmony: 0.90,
+      drums: 0.50,         // в 2 раза тише
+      sfx: 0.50,           // в 2 раза тише
+      sparkles: 0.50,      // в 2 раза тише
     },
     trance: {
       melody: 0.85,
@@ -119,11 +123,16 @@ export const MIXER_SETTINGS = {
     psybient: {
       melody: 0.85,
       accompaniment: 0.85,
+      drums: 0.50, // в 2 раза тише ударные и перкуссия
+      harmony: 0.90,
+      pianoAccompaniment: 0.95,
     },
     foundry: {
-      melody: 0.75,
-      accompaniment: 0.80,
-      harmony: 0.85,
+      melody: 0.95,
+      accompaniment: 1.05,
+      harmony: 0.95,
+      sfx: 0.65,
+      sparkles: 0.65,
     },
     reggae: {
       melody: 0.85,

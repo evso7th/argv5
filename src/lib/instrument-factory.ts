@@ -34,6 +34,8 @@ export interface InstrumentAPI {
   allNotesOff: () => void;
   setPreset: (p: any) => void;
   setVolume: (level: number) => void;
+  setPan?: (pan: number) => void;
+  setHpf?: (freq: number) => void;
   dispose: () => void;
   readonly preset: any;
 }
@@ -373,7 +375,12 @@ const createIndependentVoice = (
     nodes.push(osc); oscs.push(osc);
   } else if (type === 'organ') {
     const osc = ctx.createOscillator();
-    osc.setPeriodicWave(getOrganWave(ctx, p.drawbars || [0, 8, 8, 0, 0, 0, 0, 0, 0]));
+    const baseDrawbars = Array.isArray(p.drawbars) ? [...p.drawbars] : [0, 8, 8, 0, 0, 0, 0, 0, 0];
+    // Для левой руки (басовый унисон) включаем основной тон (16'), иначе ноты ниже 150 Гц теряют фундамент.
+    if (eventParams?.hand === 'left') {
+      baseDrawbars[0] = Math.max(baseDrawbars[0] || 0, 7);
+    }
+    osc.setPeriodicWave(getOrganWave(ctx, baseDrawbars));
     osc.frequency.setValueAtTime(f0, now);
     osc.detune.setValueAtTime(randomDetune, now);
     osc.connect(voiceGain); osc.start(now); osc.stop(expirationTime);
@@ -630,6 +637,8 @@ export async function buildMultiInstrument(ctx: AudioContext, config: { type?: s
     allNotesOff: () => killOwn(false),
     setPreset: (p) => { if (destroyed) return; currentPreset = { ...p }; instrumentGain.gain.setTargetAtTime(p.volume ?? 0.5, ctx.currentTime, 0.05); applyTone(p); },
     setVolume: (v) => { if (destroyed) return; instrumentGain.gain.setTargetAtTime(clamp(v, 0, 1.5), ctx.currentTime, 0.02); },
+    setPan: (panVal) => { if (destroyed || !isFinite(panVal)) return; panner.pan.setTargetAtTime(clamp(panVal, -1, 1), ctx.currentTime, 0.01); },
+    setHpf: (freq) => { if (destroyed || !isFinite(freq)) return; hpf.frequency.setTargetAtTime(clamp(freq, 25, 2000), ctx.currentTime, 0.015); },
     dispose: () => { 
         destroyed = true; 
         killOwn(true); 

@@ -159,7 +159,7 @@ export class FractalMusicEngine {
         this.blueprint.structure.parts,
         this.config.useHeritage ? {
             nativeRoot: this.config.activeAnchorRoot ?? null,
-            nativeBpm: this.config.activeAnchorBpm ?? null,
+            nativeBpm: this.config.activeAnchorBpm ?? this.blueprint.musical?.bpm?.base ?? null,
             nativeScale: this.config.activeAnchorScale ?? null,
             nativeKey: this.config.activeAnchorKey ?? null,
             bpmRange: this.blueprint.musical?.bpm?.range ?? null
@@ -360,12 +360,13 @@ export class FractalMusicEngine {
     this.lastEvents = result ? [...result.events] : [];
     
     const isClassicBlues = this.config.genre === 'blues' && ['calm', 'joyful', 'epic', 'enthusiastic'].includes(this.config.mood);
-    const maxEventsCap = (this.config.genre === 'ambient' || this.config.genre === 'psybient' || this.config.genre === 'foundry' || this.config.genre === 'reggae' || this.config.genre === 'cyber_blues' || isClassicBlues) ? 52 : 25;
+    const isDarkTrance = this.config.genre === 'trance' && this.config.mood === 'dark';
+    const maxEventsCap = (this.config.genre === 'ambient' || this.config.genre === 'psybient' || this.config.genre === 'foundry' || this.config.genre === 'reggae' || this.config.genre === 'cyber_blues' || isClassicBlues || isDarkTrance) ? 52 : 25;
     if (this.lastEvents.length > maxEventsCap) {
         const priorityOrder = ['bass', 'drums', 'melody', 'harmony'];
         this.lastEvents = this.lastEvents.filter(e => {
             const t = String(e.type);
-            if (priorityOrder.includes(t) || t.startsWith('drum')) return true;
+            if (priorityOrder.includes(t) || t.startsWith('drum') || e.params?.hand === 'left') return true;
             return this.random.next() > 0.6; 
         });
     }

@@ -44,6 +44,10 @@ export const TRANSLATIONS = {
     // Preset Manager Specific (Mixer)
     btn_preset_save: { ru: "1. ЗАПОМНИТЬ", en: "1. CAPTURE" },
     btn_preset_update: { ru: "2. ОБНОВИТЬ", en: "2. UPDATE" },
+    preset_system_group: { ru: "Системные", en: "System" },
+    preset_badge_edited: { ru: "ИЗМ.", en: "EDITED" },
+    preset_reset_factory: { ru: "Сбросить к заводским", en: "Reset to factory" },
+    preset_user_empty: { ru: "Своих пресетов пока нет", en: "No custom presets yet" },
     
     dialog_library_title: { ru: "Библиотека маршрутов", en: "Library" },
     steps_count: { ru: "шагов", en: "steps" },

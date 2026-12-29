@@ -267,9 +267,12 @@ export class PsybientBrain {
             }
         }
 
-        // Пространственное арпеджио в pianoAccompaniment, если аксиома не перегружает слой
-        if (hints.pianoAccompaniment && pianoHeritageCount < 3) {
-            accompEvents.push(...renderPsybientArpeggio(epoch, resChord, tension, profile, this.seed));
+        // Разряженный акустический пианист, если аксиома пианино не играет в этом такте
+        if (hints.pianoAccompaniment) {
+            instrumentOverrides.pianoAccompaniment = 'piano';
+            if (pianoHeritageCount === 0) {
+                accompEvents.push(...renderPsybientArpeggio(epoch, resChord, tension, profile, this.seed));
+            }
         }
 
         events.push(...accompEvents);
@@ -279,7 +282,18 @@ export class PsybientBrain {
                 ? this.renderHeritageLayer(resChord, epoch, this.currentBassAxiom, 'bass', tension, mosaicBar, profile)
                 : [];
             const gBass = renderPsybientBass(epoch, resChord, tension, profile, (n) => this.constrainBassOctave(n));
-            const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'psybient');
+            const bassSyncAccomp = accompEvents.filter(e => e.type === 'accompaniment');
+            const finalBass = ShadowBassist.render(
+                bassSyncAccomp,
+                hBass,
+                gBass,
+                (n) => this.constrainBassOctave(n),
+                navInfo,
+                resChord.rootNote,
+                'psybient',
+                epoch,
+                tension
+            );
             events.push(...finalBass);
         }
 

@@ -72,16 +72,16 @@ const FOUNDRY_PROFILES: Record<FoundryStyleId, FoundryStyleProfile> = {
     unisonThreshold: 0.45, // жёсткий унисон почти постоянно на среднем/высоком tension
     allowStopTime: true,
     stopTimeThreshold: 0.66,
-    harmonyChance: 0.62,
-    harmonyWeight: 0.56,
-    harmonyTimbres: ['synth_ambient_pad_lush', 'violin', 'synth'],
+    harmonyChance: 0.90,
+    harmonyWeight: 0.64,
+    harmonyTimbres: ['guitarChords'],
     melodyDefaultTimbre: 'fosynth',
     melodyPeakTimbre: 'foguitar_muffLead',
-    accompUnisonTimbre: 'foguitar_muffLead',
+    accompUnisonTimbre: 'foorgan',
     melodyAttack: 0.008,
-    melodyRelease: 1.1,
+    melodyRelease: 0.85,
     bassDrive: 0.44, // в instrument-factory мягко ограничится до безопасного 0.45
-    unisonAccompDrive: 0.72,
+    unisonAccompDrive: 0.78,
     drumStyle: 'industrial_tech',
     bassStyle: 'rolling_riff',
     kickSample: 'drum_foundry_quality',
@@ -89,8 +89,8 @@ const FOUNDRY_PROFILES: Record<FoundryStyleId, FoundryStyleProfile> = {
     snareSample: 'drum_snare_off',
     hatClosedSample: 'drum_25678__walter_odington__avalanche-hat',
     hatOpenSample: 'drum_open_hh_top2',
-    arpChance: 0.42,
-    arpDensity: 0.50,
+    arpChance: 0.92,
+    arpDensity: 0.72,
   },
   sensient_grouch: {
     id: 'sensient_grouch',
@@ -106,7 +106,7 @@ const FOUNDRY_PROFILES: Record<FoundryStyleId, FoundryStyleProfile> = {
     harmonyWeight: 0.50,
     harmonyTimbres: ['synth_ambient_pad_lush', 'ep_rhodes', 'synth'],
     melodyDefaultTimbre: 'fosynth',
-    melodyPeakTimbre: 'fosynthcavepad',
+    melodyPeakTimbre: 'foguitarshineon',
     accompUnisonTimbre: 'foorgan',
     melodyAttack: 0.025,
     melodyRelease: 1.5,
@@ -134,10 +134,10 @@ const FOUNDRY_PROFILES: Record<FoundryStyleId, FoundryStyleProfile> = {
     stopTimeThreshold: 0.76,
     harmonyChance: 0.78,
     harmonyWeight: 0.64,
-    harmonyTimbres: ['synth_ambient_pad_lush', 'violin', 'synth'],
+    harmonyTimbres: ['guitarChords', 'synth', 'violin'],
     melodyDefaultTimbre: 'foguitarshineon',
     melodyPeakTimbre: 'fosynth',
-    accompUnisonTimbre: 'fosynthcavepad',
+    accompUnisonTimbre: 'foorgan',
     melodyAttack: 0.015,
     melodyRelease: 2.0,
     bassDrive: 0.38,
@@ -519,16 +519,19 @@ export function renderFoundryUnisonRiff(
         type: 'accompaniment',
         note: wrapFoundryNote(accompRoot + p.iv + iv, profile),
         time: p.t * TICK_TO_BEAT,
-        duration: p.d * TICK_TO_BEAT * 0.68,
-        weight: clamp((0.68 + tension * 0.16) * (idx === 0 ? 1.0 : 0.82), 0.45, 0.92),
-        technique: 'hit' as Technique,
-        dynamics: 'f' as Dynamics,
+        duration: Math.max(0.12, p.d * TICK_TO_BEAT * 0.68),
+        weight: clamp((0.76 + tension * 0.18) * (idx === 0 ? 1.0 : 0.84), 0.55, 0.98),
+        technique: 'pick' as Technique,
+        dynamics: 'ff' as Dynamics,
         phrasing: 'staccato' as Phrasing,
+        pan: idx % 2 === 0 ? -0.26 : 0.26,
         params: {
-          attack: 0.006,
-          release: 0.18,
+          attack: 0.003,
+          release: 0.16,
           drive: profile.unisonAccompDrive,
           unisonLock: true,
+          hand: 'left',
+          handRole: 'foundry_unison',
           tritone: p.iv === 6,
         },
       });
@@ -695,6 +698,40 @@ export function renderFoundryHarmony(
   const timbre = profile.harmonyTimbres[timbreIdx];
   const root = chord.rootNote + 12;
   const third = chord.chordType === 'minor' ? 3 : 4;
+  const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const pc = ((chord.rootNote % 12) + 12) % 12;
+  const chordName = names[pc] + (chord.chordType === 'minor' ? 'm' : '');
+
+  if (timbre === 'guitarChords' || timbre === 'yamahaChords') {
+    const events: FractalEvent[] = [{
+      type: 'harmony',
+      note: wrapFoundryNote(root, profile),
+      time: 0,
+      duration: 2.2,
+      weight: clamp(profile.harmonyWeight + tension * 0.12, 0.52, 0.82),
+      technique: 'hit' as Technique,
+      dynamics: tension > 0.6 ? 'f' : 'mf',
+      phrasing: 'legato' as Phrasing,
+      chordName,
+      params: { chordName, foundryHarmony: true },
+    }];
+    if (tension >= 0.45 || epoch % 2 === 1) {
+      events.push({
+        type: 'harmony',
+        note: wrapFoundryNote(root, profile),
+        time: 2.0,
+        duration: 1.6,
+        weight: clamp(profile.harmonyWeight * 0.88 + tension * 0.1, 0.46, 0.76),
+        technique: 'hit' as Technique,
+        dynamics: 'mf',
+        phrasing: 'staccato' as Phrasing,
+        chordName,
+        params: { chordName, foundryHarmony: true },
+      });
+    }
+    return { events, timbre };
+  }
+
   const intervals = (profile.id === 'kromagon_delta' && tension > 0.68)
     ? [0, 6, 7]
     : [0, third, 7, ...(tension > 0.5 ? [10] : [])];
@@ -702,15 +739,17 @@ export function renderFoundryHarmony(
   const events: FractalEvent[] = intervals.map((iv, i) => ({
     type: 'harmony',
     note: wrapFoundryNote(root + iv, profile),
-    time: i * 0.08,
-    duration: 3.7,
-    weight: clamp(profile.harmonyWeight + tension * 0.10 - i * 0.04, 0.36, 0.78),
-    technique: 'swell' as Technique,
+    time: i * 0.05,
+    duration: 2.4,
+    weight: clamp(profile.harmonyWeight + tension * 0.10 - i * 0.04, 0.36, 0.76),
+    technique: 'hit' as Technique,
     dynamics: tension > 0.65 ? 'mf' : 'p',
     phrasing: 'legato' as Phrasing,
+    chordName,
     params: {
-      attack: timbre === 'violin' ? 0.45 : 0.25,
-      release: 1.8,
+      attack: timbre === 'violin' ? 0.32 : 0.08,
+      release: 0.9,
+      chordName,
       foundryHarmony: true,
     },
   }));

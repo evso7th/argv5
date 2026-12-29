@@ -398,17 +398,8 @@ export function clampHeritageBpm(
     fallbackBpm: number = 72
 ): number {
     const raw = Number(nativeBpm);
-    if (!isFinite(raw) || raw < 35 || raw > 240) return fallbackBpm;
-    let adjusted = raw;
-    if (bpmRange && bpmRange.length === 2 && isFinite(bpmRange[0]) && isFinite(bpmRange[1])) {
-        const [lo, hi] = bpmRange;
-        if (adjusted > hi * 1.45) adjusted = adjusted / 2;
-        else if (adjusted < lo * 0.65) adjusted = adjusted * 2;
-        const minAllowed = Math.max(45, lo - 10);
-        const maxAllowed = Math.min(160, hi + 10);
-        return Math.round(Math.max(minAllowed, Math.min(maxAllowed, adjusted)));
-    }
-    return Math.round(Math.max(45, Math.min(160, adjusted)));
+    if (!isFinite(raw) || raw < 20 || raw > 300) return fallbackBpm;
+    return Math.round(raw);
 }
 
 export interface HeritageSuiteMeta {

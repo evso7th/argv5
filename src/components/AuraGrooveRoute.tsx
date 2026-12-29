@@ -11,7 +11,7 @@ import {
     Home, RefreshCw, SlidersHorizontal, ArrowUp, ArrowDown, Mic2,
     Save, FolderOpen, Trash2, Check, Navigation, Sliders, Cog,
     GripVertical, Zap, Dna, SaveAll, RotateCcw, Layers, Repeat, Moon, Sun, Sparkles, DownloadCloud, Info, CircleHelp,
-    SkipBack, SkipForward, Loader2, Volume2, VolumeX, Scale
+    SkipBack, SkipForward, Loader2, Volume2, VolumeX, Scale, ChevronDown, ChevronRight
 } from 'lucide-react';
 import { useRouter } from "next/navigation";
 import Image from "next/image";
@@ -94,6 +94,7 @@ function PresetManager({
     onDelete,
     title,
     onReset,
+    onResetFactory,
     onSetGenre,
     t
 }: {
@@ -105,11 +106,68 @@ function PresetManager({
     onDelete: (id: string) => void,
     title: string,
     onReset?: () => void,
+    onResetFactory?: (id: string) => void,
     onSetGenre?: (id: string, genre: string) => void,
     t: (k: any) => string
 }) {
     const [name, setName] = useState("");
+    const [showSystem, setShowSystem] = useState(false);
     const activePreset = presets.find(p => p.id === activeId);
+    const userPresets = presets.filter(p => !p.isFactory);
+    const factoryPresets = presets.filter(p => p.isFactory);
+    const modifiedFactoryCount = factoryPresets.filter(p => p.isModified).length;
+
+    const renderPresetRow = (p: PresetItem) => (
+        <div key={p.id} className={cn(
+            "flex items-center justify-between p-1.5 rounded border transition-all group",
+            p.id === activeId ? "bg-primary/10 border-primary/30" : "border-transparent hover:bg-muted/50"
+        )}>
+            <div className="flex items-center gap-1.5 flex-grow truncate min-w-0 mr-2" onClick={() => onLoad(p.id)}>
+                {p.isFactory && <Badge variant="outline" className="text-[7px] font-black uppercase px-1 h-3.5 border-primary/20 text-primary shrink-0">SYSTEM</Badge>}
+                {p.isFactory && p.isModified && <Badge variant="outline" className="text-[7px] font-black uppercase px-1 h-3.5 border-amber-500/40 text-amber-400 shrink-0">{t('preset_badge_edited')}</Badge>}
+                <span className="text-[10px] font-bold uppercase cursor-pointer truncate">{p.name}</span>
+            </div>
+            
+            {onSetGenre && !p.isFactory && (
+                <Select 
+                    value={p.genre || "none"} 
+                    onValueChange={(v) => onSetGenre(p.id, v === "none" ? "" : v)}
+                >
+                    <SelectTrigger className="h-6 w-24 text-[9px] font-black uppercase px-2 bg-background/50 border-none shadow-none">
+                        <SelectValue placeholder="Genre" />
+                    </SelectTrigger>
+                    <SelectContent className="bg-card">
+                        <SelectItem value="none" className="text-[10px] uppercase font-black">---</SelectItem>
+                        {['ambient', 'psybient', 'blues', 'cyber_blues', 'reggae', 'foundry'].map(g => (
+                            <SelectItem key={g} value={g} className="text-[10px] uppercase font-black">{t(`g_${g}` as any)}</SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            )}
+            
+            {p.isFactory && p.genre && (
+                <Badge variant="outline" className="text-[8px] font-black uppercase px-1.5 h-4.5 opacity-40 shrink-0">
+                    {t(`short_g_${p.genre}` as any)}
+                </Badge>
+            )}
+
+            {p.isFactory && p.isModified && onResetFactory && (
+                <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7 text-amber-400 hover:text-amber-300 shrink-0 ml-1"
+                    title={t('preset_reset_factory')}
+                    onClick={(e) => { e.stopPropagation(); onResetFactory(p.id); }}
+                >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                </Button>
+            )}
+
+            {!p.isFactory && (
+                <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive opacity-0 group-hover:opacity-100 shrink-0" onClick={() => onDelete(p.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
+            )}
+        </div>
+    );
 
     return (
         <div className="space-y-4 pt-4 border-t border-primary/10 mt-4">
@@ -117,10 +175,10 @@ function PresetManager({
                 <Label className="text-[10px] font-black uppercase opacity-50 tracking-widest">{title} Control</Label>
                 <div className="flex items-center gap-2">
                     <Badge variant="outline" className={cn("text-[8px] font-black uppercase", activeId ? "text-primary border-primary/30" : "opacity-40")}>
-                        {activeId ? activePreset?.name : "System Default"}
+                        {activeId ? `${activePreset?.name ?? activeId}${activePreset?.isModified ? ` • ${t('preset_badge_edited')}` : ''}` : "System Default"}
                     </Badge>
                     {onReset && (
-                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={onReset}>
+                        <Button variant="ghost" size="icon" className="h-6 w-6" title={t('preset_reset_factory')} onClick={onReset}>
                             <RotateCcw className="h-3 w-3" />
                         </Button>
                     )}
@@ -139,7 +197,7 @@ function PresetManager({
                         <Save className="h-3.5 w-3.5" />
                         {t('btn_preset_save')}
                     </Button>
-                    {activeId && onUpdate && !activeId.startsWith('factory-') && (
+                    {activeId && onUpdate && (
                         <Button
                             size="sm"
                             variant="secondary"
@@ -153,46 +211,45 @@ function PresetManager({
                 </div>
             </div>
             
-            <ScrollArea className="h-32">
+            <ScrollArea className="h-48">
                 <div className="space-y-1">
-                    {presets.map(p => (
-                        <div key={p.id} className={cn(
-                            "flex items-center justify-between p-1.5 rounded border transition-all group",
-                            p.id === activeId ? "bg-primary/10 border-primary/30" : "border-transparent hover:bg-muted/50"
-                        )}>
-                            <div className="flex items-center gap-2 flex-grow truncate min-w-0 mr-2" onClick={() => onLoad(p.id)}>
-                                {p.isFactory && <Badge variant="outline" className="text-[7px] font-black uppercase px-1 h-3.5 border-primary/20 text-primary">SYSTEM</Badge>}
-                                <span className="text-[10px] font-bold uppercase cursor-pointer truncate">{p.name}</span>
-                            </div>
-                            
-                            {onSetGenre && !p.isFactory && (
-                                <Select 
-                                    value={p.genre || "none"} 
-                                    onValueChange={(v) => onSetGenre(p.id, v === "none" ? "" : v)}
-                                >
-                                    <SelectTrigger className="h-6 w-24 text-[9px] font-black uppercase px-2 bg-background/50 border-none shadow-none">
-                                        <SelectValue placeholder="Genre" />
-                                    </SelectTrigger>
-                                    <SelectContent className="bg-card">
-                                        <SelectItem value="none" className="text-[10px] uppercase font-black">---</SelectItem>
-                                        {['ambient', 'psybient', 'blues', 'cyber_blues', 'reggae', 'foundry'].map(g => (
-                                            <SelectItem key={g} value={g} className="text-[10px] uppercase font-black">{t(`g_${g}` as any)}</SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            )}
-                            
-                            {p.isFactory && p.genre && (
-                                <Badge variant="outline" className="text-[8px] font-black uppercase px-1.5 h-4.5 opacity-40">
-                                    {t(`short_g_${p.genre}` as any)}
-                                </Badge>
-                            )}
+                    {userPresets.map(renderPresetRow)}
 
-                            {!p.isFactory && (
-                                <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive opacity-0 group-hover:opacity-100 shrink-0" onClick={() => onDelete(p.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                    {userPresets.length === 0 && factoryPresets.length > 0 && (
+                        <div className="text-[10px] uppercase font-bold opacity-35 px-1.5 py-2">
+                            {t('preset_user_empty')}
+                        </div>
+                    )}
+
+                    {factoryPresets.length > 0 && (
+                        <div className="pt-2 mt-2 border-t border-primary/10">
+                            <button
+                                type="button"
+                                onClick={() => setShowSystem(v => !v)}
+                                className="w-full flex items-center justify-between px-1.5 py-1 rounded hover:bg-muted/40 transition-colors"
+                            >
+                                <span className="flex items-center gap-1.5 text-[9px] font-black uppercase tracking-widest opacity-60">
+                                    {showSystem ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                                    {t('preset_system_group')}
+                                </span>
+                                <span className="flex items-center gap-1.5">
+                                    {modifiedFactoryCount > 0 && (
+                                        <Badge variant="outline" className="text-[7px] font-black uppercase px-1 h-3.5 border-amber-500/40 text-amber-400">
+                                            {modifiedFactoryCount} {t('preset_badge_edited')}
+                                        </Badge>
+                                    )}
+                                    <Badge variant="outline" className="text-[8px] font-black px-1.5 h-4 opacity-50">
+                                        {factoryPresets.length}
+                                    </Badge>
+                                </span>
+                            </button>
+                            {showSystem && (
+                                <div className="space-y-1 mt-1">
+                                    {factoryPresets.map(renderPresetRow)}
+                                </div>
                             )}
                         </div>
-                    ))}
+                    )}
                 </div>
             </ScrollArea>
         </div>
@@ -1050,6 +1107,7 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
                         onLoad={props.loadMixerPreset}
                         onDelete={props.deleteMixerPreset}
                         onReset={props.resetMixerToSystem}
+                        onResetFactory={props.resetFactoryMixerPreset}
                         onSetGenre={props.setMixerPresetGenre}
                         t={t}
                     />

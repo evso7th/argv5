@@ -513,7 +513,7 @@ export class CyberBluesBrain {
         isSoloistResting,
         melodyNoteCount: melodyEvents.length,
         target: 'accompaniment',
-        maxNotes: 5,
+        maxNotes: Math.max(8, Math.min(12, bassEvents.length)),
         constrainNote: (n) => this.constrainBaritoneOctave(n)
       });
       events.push(...leftHandEvents);
@@ -687,7 +687,21 @@ export class CyberBluesBrain {
   private renderHybridDrums(epoch: number, tension: number, isSoloistResting: boolean): FractalEvent[] {
     const events: FractalEvent[] = [];
 
-    // 1. База из Наследия: если есть drum-аксиома донора, играем её строго без подмены.
+    const classifyDrum = (type: string): 'kick' | 'snare' | 'hat' | 'ride' | 'crash' | 'tom' | 'perc' | 'other' => {
+      const t = type.toLowerCase();
+      if (t.includes('kick')) return 'kick';
+      if (t.includes('snare')) return 'snare';
+      if (t.includes('hat') || t.includes('hh')) return 'hat';
+      if (t.includes('ride') || t.includes('bell')) return 'ride';
+      if (t.includes('crash')) return 'crash';
+      if (t.includes('tom')) return 'tom';
+      if (t.includes('perc') || t.includes('tube')) return 'perc';
+      return 'other';
+    };
+
+    const categories = new Set<string>();
+
+    // 1. База из Наследия: если есть drum-аксиома донора, сохраняем все её удары без сдвига и удаления.
     if (this.currentDrumAxioms.length > 0) {
       const totalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
       const startEpoch = this.soloistBusyUntilBar - totalBars;
@@ -704,10 +718,13 @@ export class CyberBluesBrain {
               : (midi === 38 || midi === 40 ? 'drum_snare'
                 : (midi === 46 ? 'drum_open_hh_top2'
                   : (midi === 49 || midi === 57 ? 'drum_crash2'
-                    : (midi === 41 || midi === 43 ? 'drum_Sonor_Classix_Low_Tom'
-                      : (midi === 45 || midi === 47 ? 'drum_Sonor_Classix_Mid_Tom'
-                        : (midi === 48 || midi === 50 ? 'drum_Sonor_Classix_High_Tom'
-                          : 'drum_25693__walter_odington__hackney-hat-1')))))));
+                    : (midi === 51 || midi === 59 ? 'drum_ride_wetter'
+                      : (midi === 53 ? 'drum_cymbal_bell2'
+                        : (midi === 41 || midi === 43 ? 'drum_Sonor_Classix_Low_Tom'
+                          : (midi === 45 || midi === 47 ? 'drum_Sonor_Classix_Mid_Tom'
+                            : (midi === 48 || midi === 50 ? 'drum_Sonor_Classix_High_Tom'
+                              : 'drum_25693__walter_odington__hackney-hat-1')))))))));
+          categories.add(classifyDrum(rawType));
           events.push({
             type: rawType as any,
             note: midi,
@@ -720,67 +737,102 @@ export class CyberBluesBrain {
           });
         });
       });
-
-      // Декор поверх аксиомы (не удаляет и не сдвигает удары донора)
-      if (epoch % 4 === 0 || tension > 0.72) {
-        events.push({ type: 'drum_crash2', note: 49, time: 0, duration: 1.5, weight: 0.72, technique: 'hit' });
-      }
-      if (epoch % 4 === 3 || isSoloistResting) {
-        const tomSequence = ['drum_Sonor_Classix_High_Tom', 'drum_Sonor_Classix_Mid_Tom', 'drum_Sonor_Classix_Low_Tom'];
-        [9, 10, 11].forEach((t, i) => events.push({
-          type: tomSequence[i] as any, note: 40, time: t * TICK_TO_BEAT, duration: 0.45,
-          weight: 0.68 + i * 0.08, technique: 'hit', pan: -0.75 + (i * 0.75)
-        }));
-      }
-      if (events.length > 0) return events;
     }
 
-    // 2. Генеративная основа (если drum-аксиомы в Наследии нет): heavy cyber outlaw / half-time dark motivation.
+    const hasKick = categories.has('kick');
+    const hasSnare = categories.has('snare');
+    const hasCymbalGroove = categories.has('hat') || categories.has('ride');
+    const hasPerc = categories.has('perc');
     const isHalfTimeStomp = this.mood === 'dark' || tension >= 0.70;
+    const useRideGroove = tension >= 0.62 || (epoch % 8 >= 4);
 
-    if (isHalfTimeStomp) {
-      // Тяжёлый half-time стомп: мощная бочка + сокрушительный снейр на 3-ю долю (тик 6)
-      [0, 4.5].forEach((t, i) => events.push({
-        type: 'drum_kick_reso', note: 36, time: t * TICK_TO_BEAT, duration: 0.1,
-        weight: i === 0 ? 1.22 : 1.02, technique: 'hit', dynamics: 'ff', phrasing: 'staccato'
-      }));
-      if (tension >= 0.65) {
-        events.push({ type: 'drum_kick_reso', note: 36, time: 10.5 * TICK_TO_BEAT, duration: 0.1, weight: 0.96, technique: 'hit', dynamics: 'f', phrasing: 'staccato' });
+    // 2. Достраиваем полную кухню там, где в аксиоме нет слоя (или если аксиома свелась к одному барабану).
+    if (!hasKick) {
+      if (isHalfTimeStomp) {
+        [0, 4.5].forEach((t, i) => events.push({
+          type: 'drum_kick_reso', note: 36, time: t * TICK_TO_BEAT, duration: 0.1,
+          weight: i === 0 ? 1.22 : 1.02, technique: 'hit', dynamics: 'ff', phrasing: 'staccato'
+        }));
+        if (tension >= 0.65) {
+          events.push({ type: 'drum_kick_reso', note: 36, time: 10.5 * TICK_TO_BEAT, duration: 0.1, weight: 0.96, technique: 'hit', dynamics: 'f', phrasing: 'staccato' });
+        }
+      } else {
+        events.push({ type: 'drum_kick_reso', note: 36, time: 0, duration: 0.1, weight: 1.2, technique: 'hit', dynamics: 'ff', phrasing: 'staccato' });
+        events.push({ type: 'drum_kick_reso', note: 36, time: 4.5 * TICK_TO_BEAT, duration: 0.1, weight: 1.02, technique: 'hit', dynamics: 'f', phrasing: 'staccato' });
+        events.push({ type: 'drum_kick_reso', note: 36, time: 7.5 * TICK_TO_BEAT, duration: 0.1, weight: 1.06, technique: 'hit', dynamics: 'f', phrasing: 'staccato' });
       }
-      events.push({
-        type: 'drum_snare', note: 38, time: 6 * TICK_TO_BEAT, duration: 0.1,
-        weight: 1.2, technique: 'hit', dynamics: 'ff', phrasing: 'staccato'
-      });
-      events.push({
-        type: 'drum_snare_ghost_note', note: 38, time: 10.5 * TICK_TO_BEAT, duration: 0.08,
-        weight: 0.42, technique: 'hit', dynamics: 'p', phrasing: 'staccato'
-      });
-    } else {
-      // Плотное outlaw-качание на 2 и 4 с синкопой бочки
-      events.push({ type: 'drum_kick_reso', note: 36, time: 0, duration: 0.1, weight: 1.2, technique: 'hit', dynamics: 'ff', phrasing: 'staccato' });
-      events.push({ type: 'drum_kick_reso', note: 36, time: 4.5 * TICK_TO_BEAT, duration: 0.1, weight: 1.02, technique: 'hit', dynamics: 'f', phrasing: 'staccato' });
-      events.push({ type: 'drum_kick_reso', note: 36, time: 7.5 * TICK_TO_BEAT, duration: 0.1, weight: 1.06, technique: 'hit', dynamics: 'f', phrasing: 'staccato' });
-      [3, 9].forEach(t => events.push({
-        type: 'drum_snare', note: 38, time: t * TICK_TO_BEAT, duration: 0.1,
-        weight: 1.12, technique: 'hit', dynamics: 'ff', phrasing: 'staccato'
-      }));
     }
 
-    // Более тёмные восьмые по хэтам с редким открытым акцентом перед поворотом такта
-    [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].forEach(t => {
-      const isCrash = (t === 0 && (epoch % 4 === 0 || tension > 0.72));
-      const isOpenHat = t === 10.5 && epoch % 2 === 1;
-      events.push({
-        type: isCrash ? 'drum_crash2' : (isOpenHat ? 'drum_open_hh_top2' : 'drum_25693__walter_odington__hackney-hat-1'),
-        note: isCrash ? 49 : (isOpenHat ? 46 : 42),
-        time: t * TICK_TO_BEAT,
-        duration: isCrash ? 1.5 : (isOpenHat ? 0.3 : 0.1),
-        weight: isCrash ? 0.85 : (isOpenHat ? 0.44 : (t % 3 === 0 ? 0.46 : 0.32)),
-        technique: 'hit'
-      });
-    });
+    if (!hasSnare) {
+      if (isHalfTimeStomp) {
+        events.push({
+          type: 'drum_snare', note: 38, time: 6 * TICK_TO_BEAT, duration: 0.1,
+          weight: 1.18, technique: 'hit', dynamics: 'ff', phrasing: 'staccato'
+        });
+        events.push({
+          type: 'drum_snare_ghost_note', note: 38, time: 10.5 * TICK_TO_BEAT, duration: 0.08,
+          weight: 0.44, technique: 'hit', dynamics: 'p', phrasing: 'staccato'
+        });
+      } else {
+        [3, 9].forEach(t => events.push({
+          type: 'drum_snare', note: 38, time: t * TICK_TO_BEAT, duration: 0.1,
+          weight: 1.12, technique: 'hit', dynamics: 'ff', phrasing: 'staccato'
+        }));
+        if (epoch % 2 === 1) {
+          events.push({
+            type: 'drum_snare_ghost_note', note: 38, time: 7.5 * TICK_TO_BEAT, duration: 0.08,
+            weight: 0.40, technique: 'hit', dynamics: 'p', phrasing: 'staccato'
+          });
+        }
+      }
+    }
 
-    // Филл на 4-м такте — тяжёлые томы
+    if (!hasCymbalGroove) {
+      [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].forEach(t => {
+        const isCrash = (t === 0 && (epoch % 4 === 0 || tension > 0.72));
+        const isOpenHat = !useRideGroove && t === 10.5 && epoch % 2 === 1;
+        const isBell = useRideGroove && t === 6 && tension >= 0.72;
+        const sample = isCrash
+          ? 'drum_crash2'
+          : (isBell
+            ? 'drum_cymbal_bell2'
+            : (useRideGroove
+              ? 'drum_ride_wetter'
+              : (isOpenHat ? 'drum_open_hh_top2' : 'drum_25693__walter_odington__hackney-hat-1')));
+        events.push({
+          type: sample as any,
+          note: isCrash ? 49 : (isBell ? 53 : (useRideGroove ? 51 : (isOpenHat ? 46 : 42))),
+          time: t * TICK_TO_BEAT,
+          duration: isCrash ? 1.5 : (useRideGroove ? 0.55 : (isOpenHat ? 0.3 : 0.1)),
+          weight: isCrash ? 0.85 : (isBell ? 0.48 : (isOpenHat ? 0.46 : (t % 3 === 0 ? 0.48 : 0.34))),
+          technique: 'hit'
+        });
+      });
+    } else if (!categories.has('crash') && (epoch % 4 === 0 || tension > 0.72)) {
+      events.push({ type: 'drum_crash2', note: 49, time: 0, duration: 1.5, weight: 0.74, technique: 'hit' });
+    }
+
+    // Декоративный стерео-слой перкуссии (если в аксиоме нет своей перкуссии)
+    if (!hasPerc) {
+      const percPool = ['drum_perc-001', 'drum_perc-002', 'drum_perc-005', 'drum_perc-006', 'drum_perc-009', 'drum_perc-012'];
+      const slots = tension >= 0.58 ? [1.5, 4.5, 7.5, 10.5] : [4.5, 10.5];
+      slots.forEach((t, i) => {
+        if (calculateMusiNum(epoch + Math.floor(t), 7, this.seed + i, 10) < 6) {
+          const sample = percPool[calculateMusiNum(epoch + i, 13, this.seed, percPool.length)];
+          events.push({
+            type: sample as any,
+            note: 60,
+            time: t * TICK_TO_BEAT,
+            duration: 0.18,
+            weight: 0.38 + (tension * 0.12),
+            technique: 'hit',
+            pan: i % 2 === 0 ? -0.48 : 0.48
+          });
+        }
+      });
+    }
+
+    // Томы: аккуратный грув-акцент на нечётных тактах + полноценный филл на 4-м такте/паузе
     const isFourthBar = epoch % 4 === 3;
     if (isFourthBar || isSoloistResting) {
       const tomSequence = ['drum_Sonor_Classix_High_Tom', 'drum_Sonor_Classix_Mid_Tom', 'drum_Sonor_Classix_Low_Tom'];
@@ -788,6 +840,17 @@ export class CyberBluesBrain {
         type: tomSequence[i] as any, note: 40, time: t * TICK_TO_BEAT, duration: 0.5,
         weight: (0.76 + i * 0.08), technique: 'hit', pan: -0.8 + (i * 0.8)
       }));
+    } else if (!categories.has('tom') && epoch % 2 === 1) {
+      events.push({
+        type: 'drum_Sonor_Classix_Low_Tom' as any, note: 41, time: 7.5 * TICK_TO_BEAT, duration: 0.4,
+        weight: 0.62, technique: 'hit', pan: 0.4
+      });
+      if (tension >= 0.62) {
+        events.push({
+          type: 'drum_Sonor_Classix_Mid_Tom' as any, note: 45, time: 10.5 * TICK_TO_BEAT, duration: 0.35,
+          weight: 0.58, technique: 'hit', pan: -0.3
+        });
+      }
     }
 
     return events;

@@ -24,13 +24,15 @@ const SAVED_JOURNEYS_KEY = 'AuraGroove_SavedJourneys';
 const CURRENT_ROUTE_KEY = 'AuraGroove_CurrentRoute';
 const EQ_PRESETS_KEY = 'AuraGroove_EQPresets';
 const MIXER_PRESETS_KEY = 'AuraGroove_MixerPresets';
+const FACTORY_MIXER_OVERRIDES_KEY = 'AuraGroove_FactoryMixerOverrides';
 const ACTIVE_EQ_ID_KEY = 'AuraGroove_ActiveEqPresetId';
 const ACTIVE_MIXER_ID_KEY = 'AuraGroove_ActiveMixerPresetId';
 const LAST_MIX_BY_GENRE_KEY = 'AuraGroove_LastMixByGenre';
 const LAST_EQ_BY_GENRE_KEY = 'AuraGroove_LastEqByGenre';
 const LANG_KEY = 'AuraGroove_Language';
+const VISIBLE_FACTORY_GENRES: string[] = ['ambient', 'psybient', 'blues', 'cyber_blues', 'reggae', 'foundry'];
 
-export type PresetItem = { id: string; name: string; values: any; genre?: string; isFactory?: boolean };
+export type PresetItem = { id: string; name: string; values: any; genre?: string; isFactory?: boolean; isModified?: boolean };
 
 export interface AuraGrooveProps {
   isPlaying: boolean;
@@ -132,6 +134,7 @@ export interface AuraGrooveProps {
   loadMixerPreset: (id: string) => void;
   deleteMixerPreset: (id: string) => void;
   setMixerPresetGenre: (id: string, genre: string) => void;
+  resetFactoryMixerPreset: (id: string) => void;
   resetMixerToSystem: () => void;
   useMelodyV2: boolean;
   toggleMelodyEngine: (val: boolean) => void;
@@ -189,6 +192,7 @@ export const useAuraGroove = (): AuraGrooveProps => {
   const [eqPresets, setEqPresets] = useState<PresetItem[]>([]);
   const [activeEqPresetId, setActiveEqPresetId] = useState<string | null>(null);
   const [userMixerPresets, setUserMixerPresets] = useState<PresetItem[]>([]);
+  const [factoryMixerOverrides, setFactoryMixerOverrides] = useState<Record<string, any>>({});
   const [activeMixerPresetId, setActiveMixerPresetId] = useState<string | null>(null);
   const [isAlbumMode, setIsAlbumMode] = useState(false);
 
@@ -277,39 +281,63 @@ export const useAuraGroove = (): AuraGrooveProps => {
   // ───── MIXER PRESET LOGIC ─────
 
   const factoryMixerPresets = useMemo((): PresetItem[] => {
-      return Object.entries(MIXER_SETTINGS.genreBalance).map(([g, mix]) => ({
-          id: `factory-${g}`,
-          name: `FACTORY: ${g.toUpperCase()}`,
-          values: {
-              master: MIXER_SETTINGS.samplerDefaults.master,
-              ...mix
-          },
-          genre: g,
-          isFactory: true
-      }));
-  }, []);
+      return VISIBLE_FACTORY_GENRES
+          .filter(g => Boolean(MIXER_SETTINGS.genreBalance[g]))
+          .map(g => {
+              const id = `factory-${g}`;
+              const override = factoryMixerOverrides[id];
+              const baseValues = {
+                  master: MIXER_SETTINGS.samplerDefaults.master,
+                  ...MIXER_SETTINGS.genreBalance[g]
+              };
+              return {
+                  id,
+                  name: `FACTORY: ${g.toUpperCase()}`,
+                  values: override ? { ...baseValues, ...override } : baseValues,
+                  genre: g,
+                  isFactory: true,
+                  isModified: Boolean(override)
+              };
+          });
+  }, [factoryMixerOverrides]);
 
   const mixerPresets = useMemo(() => {
-      return [...factoryMixerPresets, ...userMixerPresets];
-  }, [factoryMixerPresets, userMixerPresets]);
+      return [...userMixerPresets, ...factoryMixerPresets];
+  }, [userMixerPresets, factoryMixerPresets]);
+
+  const applyMixValues = useCallback((v: Record<string, any>) => {
+      if (v.master !== undefined) handleVolumeChange('master', v.master);
+      if (v.bass !== undefined) handleVolumeChange('bass', v.bass);
+      if (v.melody !== undefined) handleVolumeChange('melody', v.melody);
+      if (v.accompaniment !== undefined) handleVolumeChange('accompaniment', v.accompaniment);
+      if (v.pianoAccompaniment !== undefined) handleVolumeChange('pianoAccompaniment', v.pianoAccompaniment);
+      if (v.harmony !== undefined) handleVolumeChange('harmony', v.harmony);
+      if (v.sparkles !== undefined) handleVolumeChange('sparkles', v.sparkles);
+      if (v.sfx !== undefined) handleVolumeChange('sfx', v.sfx);
+      if (v.drums !== undefined) handleVolumeChange('drums', v.drums);
+  }, [handleVolumeChange]);
 
   const loadMixerPreset = useCallback((id: string) => {
     const target = mixerPresets.find(p => p.id === id);
     if (target && target.values) {
-        const v = target.values;
-        if (v.master !== undefined) handleVolumeChange('master', v.master);
-        if (v.bass !== undefined) handleVolumeChange('bass', v.bass);
-        if (v.melody !== undefined) handleVolumeChange('melody', v.melody);
-        if (v.accompaniment !== undefined) handleVolumeChange('accompaniment', v.accompaniment);
-        if (v.pianoAccompaniment !== undefined) handleVolumeChange('pianoAccompaniment', v.pianoAccompaniment);
-        if (v.harmony !== undefined) handleVolumeChange('harmony', v.harmony);
-        if (v.sparkles !== undefined) handleVolumeChange('sparkles', v.sparkles);
-        if (v.sfx !== undefined) handleVolumeChange('sfx', v.sfx);
-        if (v.drums !== undefined) handleVolumeChange('drums', v.drums);
+        applyMixValues(target.values);
+        setActiveMixerPresetId(id);
+        localStorage.setItem(ACTIVE_MIXER_ID_KEY, id);
+        return;
+    }
+    if (id.startsWith('factory-')) {
+        const g = id.slice('factory-'.length);
+        const rawMix = MIXER_SETTINGS.genreBalance[g] ?? MIXER_SETTINGS.genreBalance.default;
+        const override = factoryMixerOverrides[id];
+        applyMixValues({
+            master: MIXER_SETTINGS.samplerDefaults.master,
+            ...rawMix,
+            ...(override || {})
+        });
         setActiveMixerPresetId(id);
         localStorage.setItem(ACTIVE_MIXER_ID_KEY, id);
     }
-  }, [mixerPresets, handleVolumeChange]);
+  }, [mixerPresets, factoryMixerOverrides, applyMixValues]);
 
   const saveMixerPreset = useCallback((name: string) => {
     const values = {
@@ -335,7 +363,7 @@ export const useAuraGroove = (): AuraGrooveProps => {
   }, [instrumentSettings, textureSettings, drumSettings, calibrationGains.master, toast]);
 
   const updateActiveMixerPreset = useCallback(() => {
-    if (!activeMixerPresetId || activeMixerPresetId.startsWith('factory-')) return;
+    if (!activeMixerPresetId) return;
     const values = {
         master: calibrationGains.master,
         bass: instrumentSettings.bass.volume,
@@ -347,6 +375,15 @@ export const useAuraGroove = (): AuraGrooveProps => {
         sfx: textureSettings.sfx.volume,
         drums: drumSettings.volume
     };
+    if (activeMixerPresetId.startsWith('factory-')) {
+        setFactoryMixerOverrides(prev => {
+            const next = { ...prev, [activeMixerPresetId]: values };
+            localStorage.setItem(FACTORY_MIXER_OVERRIDES_KEY, JSON.stringify(next));
+            return next;
+        });
+        toast({ title: "Factory Preset Updated" });
+        return;
+    }
     setUserMixerPresets(prev => {
         const next = prev.map(p => p.id === activeMixerPresetId ? { ...p, values } : p);
         localStorage.setItem(MIXER_PRESETS_KEY, JSON.stringify(next));
@@ -354,6 +391,23 @@ export const useAuraGroove = (): AuraGrooveProps => {
     });
     toast({ title: "Mixer Preset Updated" });
   }, [activeMixerPresetId, instrumentSettings, textureSettings, drumSettings, calibrationGains.master, toast]);
+
+  const resetFactoryMixerPreset = useCallback((id: string) => {
+    if (!id.startsWith('factory-')) return;
+    setFactoryMixerOverrides(prev => {
+        if (!(id in prev)) return prev;
+        const next = { ...prev };
+        delete next[id];
+        localStorage.setItem(FACTORY_MIXER_OVERRIDES_KEY, JSON.stringify(next));
+        return next;
+    });
+    const g = id.slice('factory-'.length);
+    const rawMix = MIXER_SETTINGS.genreBalance[g] ?? MIXER_SETTINGS.genreBalance.default;
+    applyMixValues({ master: MIXER_SETTINGS.samplerDefaults.master, ...rawMix });
+    setActiveMixerPresetId(id);
+    localStorage.setItem(ACTIVE_MIXER_ID_KEY, id);
+    toast({ title: t('preset_reset_factory') });
+  }, [applyMixValues, toast, t]);
 
   const deleteMixerPreset = useCallback((id: string) => {
     if (id.startsWith('factory-')) return;
@@ -378,12 +432,19 @@ export const useAuraGroove = (): AuraGrooveProps => {
   }, []);
 
   const resetMixerToSystem = useCallback(() => {
+    const factoryId = `factory-${genre}`;
+    setFactoryMixerOverrides(prev => {
+        if (!(factoryId in prev)) return prev;
+        const next = { ...prev };
+        delete next[factoryId];
+        localStorage.setItem(FACTORY_MIXER_OVERRIDES_KEY, JSON.stringify(next));
+        return next;
+    });
     const mix = MIXER_SETTINGS.genreBalance[genre] ?? MIXER_SETTINGS.genreBalance.default;
-    handleVolumeChange('master', MIXER_SETTINGS.samplerDefaults.master);
-    Object.entries(mix).forEach(([part, vol]) => handleVolumeChange(part, vol as number));
+    applyMixValues({ master: MIXER_SETTINGS.samplerDefaults.master, ...mix });
     setActiveMixerPresetId(null);
     localStorage.removeItem(ACTIVE_MIXER_ID_KEY);
-  }, [handleVolumeChange, genre]);
+  }, [applyMixValues, genre]);
 
   // ───── EQ PRESET LOGIC ─────
 
@@ -488,14 +549,42 @@ export const useAuraGroove = (): AuraGrooveProps => {
         } catch (e) {} 
     }
 
+    let parsedUserMixes: PresetItem[] = [];
     const savedMixes = localStorage.getItem(MIXER_PRESETS_KEY);
     if (savedMixes) {
-        try { setUserMixerPresets(JSON.parse(savedMixes)); } catch(e) {}
+        try {
+            parsedUserMixes = JSON.parse(savedMixes);
+            setUserMixerPresets(parsedUserMixes);
+        } catch(e) {}
+    }
+
+    let parsedOverrides: Record<string, any> = {};
+    const savedFactoryOverrides = localStorage.getItem(FACTORY_MIXER_OVERRIDES_KEY);
+    if (savedFactoryOverrides) {
+        try {
+            parsedOverrides = JSON.parse(savedFactoryOverrides) || {};
+            setFactoryMixerOverrides(parsedOverrides);
+        } catch(e) {}
     }
     
     const activeMixerId = localStorage.getItem(ACTIVE_MIXER_ID_KEY);
     if (activeMixerId) {
-        loadMixerPreset(activeMixerId);
+        if (activeMixerId.startsWith('factory-')) {
+            const g = activeMixerId.slice('factory-'.length);
+            const rawMix = MIXER_SETTINGS.genreBalance[g] ?? MIXER_SETTINGS.genreBalance.default;
+            applyMixValues({
+                master: MIXER_SETTINGS.samplerDefaults.master,
+                ...rawMix,
+                ...(parsedOverrides[activeMixerId] || {})
+            });
+            setActiveMixerPresetId(activeMixerId);
+        } else {
+            const foundUser = parsedUserMixes.find(p => p.id === activeMixerId);
+            if (foundUser?.values) {
+                applyMixValues(foundUser.values);
+                setActiveMixerPresetId(activeMixerId);
+            }
+        }
     }
 
     const savedEqs = localStorage.getItem(EQ_PRESETS_KEY);
@@ -873,7 +962,7 @@ export const useAuraGroove = (): AuraGrooveProps => {
     savedRoutes, isShuffle, setShuffle, isRepeat, setRepeat, activeRouteIndex, showAdvancedUI, setShowAdvancedUI,
     currentBar, totalBars, currentTrackName, tension,
     eqPresets, activeEqPresetId, saveEqPreset, updateActiveEqPreset, loadEqPreset, deleteEqPreset, setEqPresetGenre,
-    mixerPresets, activeMixerPresetId, saveMixerPreset, updateActiveMixerPreset, loadMixerPreset, deleteMixerPreset, setMixerPresetGenre, resetMixerToSystem, loadMixerPreset,
+    mixerPresets, activeMixerPresetId, saveMixerPreset, updateActiveMixerPreset, loadMixerPreset, deleteMixerPreset, setMixerPresetGenre, resetFactoryMixerPreset, resetMixerToSystem,
     useMelodyV2, language, toggleLanguage, t
   }), [
       isInitializing, isPlaying, isRegenerating, isRecording, isAlbumMode, isBroadcastActive, availableCompositions, refreshCloudAxioms, engineSyncDna,
@@ -883,7 +972,7 @@ export const useAuraGroove = (): AuraGrooveProps => {
       calibrationGains, setCalibrationGain, timerSettings, introBars, voiceLimit, setVoiceLimit, route, activeRouteIndex, isRepeat,
       savedRoutes, isShuffle, activeRouteItemId, loadRoute, clearRoute, currentBar, totalBars, currentTrackName, tension, eqPresets, activeEqPresetId, 
       saveEqPreset, updateActiveEqPreset, loadEqPreset, deleteEqPreset, mixerPresets, activeMixerPresetId, saveMixerPreset,
-      updateActiveMixerPreset, deleteMixerPreset, setMixerPresetGenre, resetMixerToSystem, loadMixerPreset,
+      updateActiveMixerPreset, deleteMixerPreset, setMixerPresetGenre, resetFactoryMixerPreset, resetMixerToSystem, loadMixerPreset,
       useMelodyV2, language, toggleLanguage, t, resetWorker, updateSettings, setEngineTextureSettings, applyCurrentMixToEngine, handleToggleLayer
   ]);
 };

@@ -22,7 +22,9 @@ export class ShadowBassist {
         tension: number = 0.5
     ): FractalEvent[] {
         const isTransition = navInfo?.isPartTransition === true;
-        const isBluesTurnaround = typeof epoch === 'number' && String(genre).toLowerCase().includes('blues') && (epoch % 4 === 3);
+        const gLower = String(genre).toLowerCase();
+        const isBluesTurnaround = typeof epoch === 'number' && gLower.includes('blues') && (epoch % 4 === 3);
+        const isPsybientTurnaround = typeof epoch === 'number' && gLower === 'psybient' && (epoch % 8 === 7 || (epoch % 4 === 3 && tension >= 0.65));
 
         // --- 1. ПОДГОТОВКА УНИСОНА ---
         const unisonEvents: FractalEvent[] = [];
@@ -64,7 +66,7 @@ export class ShadowBassist {
         }
 
         // --- 4. ПРИМЕНЕНИЕ ФИЛЛОВ НА ГРАНИЦАХ И РАЗВОРОТАХ КВАДРАТА ---
-        if (isTransition || isBluesTurnaround) {
+        if (isTransition || isBluesTurnaround || isPsybientTurnaround) {
             const fill = this.generateFill(genre, rootNote, constrainFn, epoch ?? 0, tension);
             // Заменяем вторую половину такта филлом, сохраняя грув на 1–2 долях
             finalMix = [...finalMix.filter(e => e.time < 2.0), ...fill];
@@ -113,10 +115,18 @@ export class ShadowBassist {
                 params: { isFill: true, attack: 0.008, drive }
             }));
         } else if (g === 'psybient' || g === 'trance' || g === 'foundry') {
-            [6, 7, 9, 10.5].forEach((t, i) => fill.push({
-                type: 'bass', note: constrain(root - 12 + (i % 2 === 0 ? 0 : 12)),
-                time: t * TICK_TO_BEAT, duration: 0.15, weight: 1.2,
-                technique: 'pulse', dynamics: 'f', phrasing: 'staccato'
+            const isPsy = g === 'psybient';
+            const offsets = isPsy ? [0, 7, 12, 7] : [0, 12, 0, 12];
+            [6, 7.5, 9, 10.5].forEach((t, i) => fill.push({
+                type: 'bass',
+                note: constrain(root - 12 + offsets[i]),
+                time: t * TICK_TO_BEAT,
+                duration: isPsy ? 0.22 : 0.15,
+                weight: isPsy ? Math.min(1.06, 0.88 + tension * 0.16) : 1.2,
+                technique: 'pulse',
+                dynamics: isPsy ? 'mf' : 'f',
+                phrasing: 'staccato',
+                params: { isFill: true, attack: 0.008 }
             }));
         } else {
             fill.push({

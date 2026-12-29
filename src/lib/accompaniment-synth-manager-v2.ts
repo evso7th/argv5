@@ -113,7 +113,8 @@ export class AccompanimentSynthManagerV2 {
         const filtered = events.filter(e => normalizeEventType(e).has('accompaniment'));
 
         const notesToPlay: Note[] = filtered.map(e => {
-            const extraDuration = 1.5; 
+            const isLeftHand = e.params?.hand === 'left';
+            const extraDuration = isLeftHand ? 0.08 : 1.5;
             return {
                 midi: e.note,
                 time: e.time * beatDuration,
@@ -148,6 +149,13 @@ export class AccompanimentSynthManagerV2 {
 
         if (!this.instrument) return;
 
+        // Открываем нижний регистр HPF, когда в такте играет левая рука (унисон с басом).
+        const hasLeftHand = notesToPlay.some(n => n.params?.hand === 'left');
+        if (this.instrument.setHpf) {
+            const targetHpf = hasLeftHand ? 42 : (this.instrument.preset?.hpf ?? 140);
+            this.instrument.setHpf(targetHpf);
+        }
+
         notesToPlay.forEach(note => {
             const rawNoteOnTime = barStartTime + note.time;
             const now = this.audioContext.currentTime;
@@ -163,7 +171,7 @@ export class AccompanimentSynthManagerV2 {
                 this.instrument.setParam('lpf', note.params.filterCutoff);
             }
             if (isFinite(note.duration) && note.duration > 0) {
-                 this.instrument.noteOn(note.midi, noteOnTime, note.velocity, note.duration);
+                 this.instrument.noteOn(note.midi, noteOnTime, note.velocity, note.duration, note.params);
             }
         });
     }

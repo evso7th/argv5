@@ -31,6 +31,7 @@ import {
 } from './music-theory';
 import { ShadowBassist } from './shadow-bassist';
 import { applyStopTimeGate } from './classic-blues-style';
+import { generateLeftHandLayer } from './two-hand-accompaniment';
 import {
     getFoundryStyleProfile,
     wrapFoundryNote,
@@ -116,16 +117,22 @@ export class DarkFoundryBrain {
         const poolToUse = this.cloudAxioms.filter(ax => ax && ax.ignored !== true);
         let effectiveAnchor = this.activeAnchorId ? normalizeStr(this.activeAnchorId) : this.sessionAnchorId;
         
+        const matchesFoundryHeritage = (ax: any): boolean => {
+            const axGenres = (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).map(g => String(g || '').toLowerCase());
+            return axGenres.some(g =>
+                ['foundry', 'trance', 'psybient', 'neurospace', 'industrial', 'psytrance', 'dark_trance', 'rock', 'progressive', 'stoner_rock', 'hard_rock', 'blues_rock', 'heavy_blues_rock'].includes(g)
+                || g.includes('trance') || g.includes('psybient') || g.includes('foundry') || g.includes('rock') || g.includes('industrial')
+            );
+        };
+
         let filteredPool = effectiveAnchor 
             ? poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor)
-            : poolToUse.filter(ax => {
-                const axGenres = (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).map(g => String(g).toLowerCase());
-                return axGenres.some(g => ['foundry', 'trance', 'industrial'].includes(g));
-            });
+            : poolToUse.filter(matchesFoundryHeritage);
 
         if (filteredPool.length > 0) {
             let basePool = filteredPool.filter(ax => String(ax.role || '').toLowerCase() === 'melody');
             if (basePool.length === 0) basePool = filteredPool.filter(ax => ax.role && String(ax.role || '').toLowerCase().includes('accomp'));
+            if (basePool.length === 0) basePool = filteredPool.filter(ax => ax.role && String(ax.role || '').toLowerCase() === 'bass');
 
             if (basePool.length > 0) {
                 if (!effectiveAnchor) {
@@ -133,9 +140,13 @@ export class DarkFoundryBrain {
                     this.sessionAnchorId = normalizeStr(first.compositionId);
                     effectiveAnchor = this.sessionAnchorId;
                     filteredPool = poolToUse.filter(ax => normalizeStr(ax.compositionId) === effectiveAnchor);
+                    let anchorBase = filteredPool.filter(ax => String(ax.role || '').toLowerCase() === 'melody');
+                    if (anchorBase.length === 0) anchorBase = filteredPool.filter(ax => ax.role && String(ax.role || '').toLowerCase().includes('accomp'));
+                    if (anchorBase.length === 0) anchorBase = filteredPool.filter(ax => ax.role && String(ax.role || '').toLowerCase() === 'bass');
+                    if (anchorBase.length > 0) basePool = anchorBase;
                 }
 
-                const selected = filteredPool.find(ax => !this.sessionAxiomHistory.includes(ax.id)) || filteredPool[0];
+                const selected = basePool.find(ax => !this.sessionAxiomHistory.includes(ax.id)) || basePool[0];
 
                 if (selected) {
                     this.sessionAxiomHistory.push(selected.id);
@@ -149,10 +160,15 @@ export class DarkFoundryBrain {
 
                     const actualBars = this.phraseBarCount(mPhrase);
                     
-                    const bass = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                    const bass = poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset)
+                        || poolToUse.find(ax => ax.role === 'bass' && normalizeStr(ax.compositionId) === cid);
                     if (bass) this.currentBassTheme = { phrase: decompressCompactPhrase(bass.phrase), id: bass.id };
 
-                    this.currentAccompAxioms = poolToUse.filter(ax => ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset).map(ax => ({
+                    let accompPool = poolToUse.filter(ax => ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid && ax.barOffset === selected.barOffset);
+                    if (accompPool.length === 0) {
+                        accompPool = poolToUse.filter(ax => ax.role && (ax.role.toLowerCase().includes('accomp') || ax.role.toLowerCase().includes('piano')) && normalizeStr(ax.compositionId) === cid);
+                    }
+                    this.currentAccompAxioms = accompPool.map(ax => ({
                         phrase: decompressCompactPhrase(ax.phrase), role: ax.role, id: ax.id, preferredInstrument: ax.preferredInstrument
                     }));
 
@@ -187,54 +203,68 @@ export class DarkFoundryBrain {
         let accompEvents: FractalEvent[] = [];
         let pianoHeritageCount = 0;
 
-        if (isUnisonLock) {
-            // Жёсткий унисонный замок: бас + аккомпанемент бьют один рифф (Kromagon / X-Dream / The Delta / пики Zenon)
-            const riff = renderFoundryUnisonRiff(epoch, resChord, tension, profile, (n) => this.constrainBassOctave(n), this.seed);
-            if (hints.accompaniment) {
-                instrumentOverrides.accompaniment = profile.accompUnisonTimbre;
-                accompEvents.push(...riff.accomp);
-            }
-            if (hints.bass) {
-                events.push(...riff.bass);
-            }
-            // Сохраняем piano-аксиомы, если есть
-            this.currentAccompAxioms.forEach(ax => {
-                const role = String(ax.role || '').toLowerCase();
-                if (role.includes('piano') && hints.pianoAccompaniment) {
-                    const layer = this.renderHeritageLayer(resChord, epoch, ax.phrase, 'pianoAccompaniment', tension, mosaicBar, profile);
-                    accompEvents.push(...layer);
-                    pianoHeritageCount += layer.length;
+        // 1. Суверенитет Наследия: всегда сохраняем аксиомы аккомпанемента и пианино, если они есть.
+        this.currentAccompAxioms.forEach(ax => {
+            const role = String(ax.role || '').toLowerCase();
+            const target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : null);
+            if (target && (hints as any)[target]) {
+                const layer = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar, profile);
+                accompEvents.push(...layer);
+                if (target === 'pianoAccompaniment') pianoHeritageCount += layer.length;
+                if (ax.preferredInstrument && target !== 'accompaniment') {
+                    instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'foundry');
                 }
-            });
-        } else {
-            if (this.rng.next() <= profile.accompBarChance) {
-                this.currentAccompAxioms.forEach(ax => {
-                    const role = String(ax.role || '').toLowerCase();
-                    let target: InstrumentPart | null = role.includes('piano') ? 'pianoAccompaniment' : (role.includes('accomp') ? 'accompaniment' : null);
-                    if (target && (hints as any)[target]) {
-                        const layer = this.renderHeritageLayer(resChord, epoch, ax.phrase, target, tension, mosaicBar, profile);
-                        accompEvents.push(...layer);
-                        if (target === 'pianoAccompaniment') pianoHeritageCount += layer.length;
-                        if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'foundry');
-                    }
-                });
             }
-            // Если нет аксиомного аккомпанемента — мягкий унисонный каркас вместо вялого пэда
-            if (accompEvents.filter(e => e.type === 'accompaniment').length === 0 && hints.accompaniment) {
-                const riff = renderFoundryUnisonRiff(epoch, resChord, tension, profile, (n) => this.constrainBassOctave(n), this.seed);
-                instrumentOverrides.accompaniment = profile.accompUnisonTimbre;
+        });
+
+        const hasHeritageAccomp = accompEvents.some(e => e.type === 'accompaniment');
+        const hBass = (hints.bass && this.currentBassTheme) ? this.renderHeritageBass(epoch, resChord, tension, mosaicBar) : [];
+        let finalBass: FractalEvent[] = [];
+
+        if (hBass.length > 0) {
+            finalBass = hBass;
+            if (hints.bass) events.push(...finalBass);
+        } else if (isUnisonLock) {
+            const riff = renderFoundryUnisonRiff(epoch, resChord, tension, profile, (n) => this.constrainBassOctave(n), this.seed);
+            if (hints.bass) {
+                finalBass = riff.bass;
+                events.push(...finalBass);
+            }
+            if (!hasHeritageAccomp && hints.accompaniment) {
                 accompEvents.push(...riff.accomp);
             }
-
+        } else {
             if (hints.bass) {
-                const hBass = this.currentBassTheme ? this.renderHeritageBass(epoch, resChord, tension, mosaicBar) : [];
                 const gBass = renderFoundryBass(epoch, resChord, tension, profile, (n) => this.constrainBassOctave(n));
-                const finalBass = ShadowBassist.render(accompEvents, hBass, gBass, (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'foundry');
+                finalBass = ShadowBassist.render(accompEvents, [], gBass, (n) => this.constrainBassOctave(n), navInfo, resChord.rootNote, 'foundry');
                 events.push(...finalBass);
             }
         }
 
-        // Трансовые арпеджио поверх (если piano-аксиома не перегружает слой)
+        // 2. Явный, пробивной унисон левой руки под бас (быстрая атака foorgan/fosynth, hand:'left' без размытия +1.5с).
+        if (hints.accompaniment && finalBass.length > 0) {
+            instrumentOverrides.accompaniment = tension >= 0.60 ? 'foorgan' : 'fosynth';
+            const rightHandAccomp = accompEvents.filter(e => e.type === 'accompaniment' && e.params?.hand !== 'left');
+            if (rightHandAccomp.length > 0 || !accompEvents.some(e => e.params?.hand === 'left')) {
+                const leftHand = generateLeftHandLayer({
+                    genre: 'foundry',
+                    mood: this.mood,
+                    epoch,
+                    seed: this.seed,
+                    tension,
+                    chord: resChord,
+                    bassEvents: finalBass,
+                    rightHandEvents: rightHandAccomp,
+                    isSoloistResting: !this.currentTheme,
+                    melodyNoteCount: this.currentTheme ? this.currentTheme.phrase.length : 0,
+                    target: 'accompaniment',
+                    maxNotes: Math.max(8, Math.min(12, finalBass.length)),
+                });
+                accompEvents.push(...leftHand);
+            }
+        }
+
+        // 3. Трансовые арпеджио/пианино поверх (если piano-аксиома не перегружает слой)
         if (hints.pianoAccompaniment && pianoHeritageCount < 3) {
             accompEvents.push(...renderFoundryArpeggio(epoch, resChord, tension, profile, this.seed));
         }
@@ -341,9 +371,9 @@ export class DarkFoundryBrain {
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        if (this.rng.chance(48)) {
+        if (this.rng.chance(32)) {
             events.push({
-                type: 'sfx' as any, note: 60, time: this.rng.next() * 3, duration: 4.0, weight: 0.9, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
+                type: 'sfx' as any, note: 60, time: this.rng.next() * 3, duration: 2.2, weight: 0.58, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
                 params: { rules: { categories: [
                     { name: 'metal', weight: 0.34 },
                     { name: 'laser', weight: 0.32 },
@@ -353,9 +383,9 @@ export class DarkFoundryBrain {
                 ] } }
             });
         }
-        if (this.rng.chance(85)) { // Повышено с 70
+        if (this.rng.chance(45)) {
             events.push({
-                type: 'sparkles' as any, note: 60, time: this.rng.next() * 3.5, duration: 4.0, weight: 0.8, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato'
+                type: 'sparkles' as any, note: 60, time: this.rng.next() * 3.5, duration: 2.0, weight: 0.5, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato'
             });
         }
         return events;

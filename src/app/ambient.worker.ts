@@ -92,19 +92,44 @@ const Scheduler = {
             const uiGenre = this.settings.genre;
             const uiMood = this.settings.mood;
             
-            const matchingAxioms = this.cloudAxiomPool.filter(ax => {
-                if (!ax) return false;
-                const genres = (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).map(g => String(g).toLowerCase());
-                const moods = (Array.isArray(ax.mood) ? ax.mood : [ax.mood]).filter((m: any) => m != null && m !== '');
-                
-                let allowedGenres = [uiGenre.toLowerCase()];
+            const isAllowedGenre = (g: string): boolean => {
+                const gl = String(g || '').toLowerCase();
                 if (uiGenre === 'cyber_blues') {
-                    allowedGenres = ['blues', 'heavy_blues_rock', 'garage_blues', 'stoner_rock', 'blues_rock', 'cyber_blues'];
+                    return ['blues', 'heavy_blues_rock', 'garage_blues', 'stoner_rock', 'blues_rock', 'cyber_blues'].includes(gl);
                 }
-                
-                const genreMatch = genres.some(g => allowedGenres.includes(g));
-                return genreMatch && (moods.length === 0 || moods.includes(uiMood));
+                if (uiGenre === 'blues') {
+                    return gl.includes('blues');
+                }
+                if (uiGenre === 'psybient') {
+                    return ['psybient', 'trance', 'downtempo', 'neurospace'].includes(gl);
+                }
+                if (uiGenre === 'trance') {
+                    return ['trance', 'psybient', 'neurospace'].includes(gl);
+                }
+                if (uiGenre === 'reggae') {
+                    return ['reggae', 'dub', 'roots', 'ska'].includes(gl);
+                }
+                if (uiGenre === 'foundry') {
+                    return ['foundry', 'trance', 'psybient', 'neurospace', 'industrial', 'psytrance', 'dark_trance', 'rock', 'progressive', 'stoner_rock', 'hard_rock', 'blues_rock', 'heavy_blues_rock'].includes(gl)
+                        || gl.includes('trance') || gl.includes('psybient') || gl.includes('foundry') || gl.includes('rock') || gl.includes('industrial');
+                }
+                return gl === uiGenre.toLowerCase();
+            };
+
+            const genreMatchedAxioms = this.cloudAxiomPool.filter(ax => {
+                if (!ax) return false;
+                const genres = (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).map(g => String(g || '').toLowerCase());
+                return genres.some(isAllowedGenre);
             });
+
+            const moodMatchedAxioms = genreMatchedAxioms.filter(ax => {
+                const moods = (Array.isArray(ax.mood) ? ax.mood : [ax.mood]).filter((m: any) => m != null && m !== '');
+                return moods.length === 0 || moods.includes(uiMood);
+            });
+
+            const matchingAxioms = moodMatchedAxioms.length > 0
+                ? moodMatchedAxioms
+                : (uiGenre === 'foundry' ? genreMatchedAxioms : []);
 
             if (matchingAxioms.length > 0) {
                 const uniqueIds = Array.from(new Set(matchingAxioms.map(ax => normalizeStr(ax.compositionId))));
@@ -317,9 +342,8 @@ const Scheduler = {
             let payload = fractalMusicEngine.evolve(this.barDuration, this.barCount);
 
             if (payload.newBpm && isFinite(payload.newBpm) && this.settings.useHeritage) {
-                const bpRange = fractalMusicEngine.blueprint?.musical?.bpm?.range ?? null;
-                const targetBpm = clampHeritageBpm(payload.newBpm, bpRange, this.settings.bpm);
-                if (Math.abs(targetBpm - this.settings.bpm) >= 2) {
+                const targetBpm = clampHeritageBpm(payload.newBpm, null, this.settings.bpm);
+                if (Math.round(targetBpm) !== Math.round(this.settings.bpm)) {
                     this.settings.bpm = targetBpm;
                     fractalMusicEngine.config.tempo = targetBpm;
                     self.postMessage({ type: 'BPM_SYNC', payload: targetBpm });
