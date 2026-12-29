@@ -30,6 +30,7 @@ import {
     applyRhythmicJitter
 } from './music-theory';
 import { ShadowBassist } from './shadow-bassist';
+import { UNIFIED_V2_REGISTRY } from './presets-v2';
 import {
     adaptMasterpieceCameo,
     getAmbientStyleProfile,
@@ -44,6 +45,8 @@ import {
     wrapAmbientNote,
     type AmbientStyleProfile
 } from './ambient-styles';
+
+const PLAYABLE_MELODY_SAMPLERS = new Set(['blackAcoustic', 'telecaster', 'darkTelecaster', 'cs80']);
 
 export interface AmbientBrainConfig {
     activeAnchorId?: string | null;
@@ -208,21 +211,26 @@ export class AmbientBrain {
         const ensembleAnchor = this.axiomStartEpoch || 0;
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
-        // 1. ACCOMPANIMENT = широкие тёплые пэды и аккорды (фундамент / ландшафт)
+        // 1. ACCOMPANIMENT = прозрачный 3-голосный пэд-ландшафт (без двойного нагромождения)
         let accompEvents: FractalEvent[] = [];
+        let heritageAccompEvents: FractalEvent[] = [];
         if (hints.accompaniment) {
             instrumentOverrides.accompaniment = profile.padTimbre;
-            // Всегда кладём дышащий широкий пэд-аккорд в нижний этаж микса
-            accompEvents.push(...renderAmbientPadChords(epoch, resChord, tension, profile, this.seed));
 
-            // Дополнительно аккуратно подмешиваем полифонические ноты из Heritage (без 85% mono-схлопывания)
             if (this.random.next() <= profile.accompBarChance) {
                 this.currentAccompAxioms.forEach(ax => {
                     const role = String(ax.role || '').toLowerCase();
                     if (role.includes('piano')) return;
                     const layer = this.renderHeritageLayer(resChord, epoch, ax.phrase, 'accompaniment', tension, mosaicBar, profile);
-                    accompEvents.push(...layer.map(ev => ({ ...ev, weight: Math.min(ev.weight, 0.56) })));
+                    heritageAccompEvents.push(...layer.map(ev => ({ ...ev, weight: Math.min(ev.weight, 0.42) })));
                 });
+            }
+
+            const padEvents = renderAmbientPadChords(epoch, resChord, tension, profile, this.seed);
+            // Если звучит Heritage-аккомпанемент, оставляем от пэда только чистую квинту/октаву (2 голоса), иначе — прозрачный 3-голосный пэд.
+            accompEvents.push(...(heritageAccompEvents.length > 0 ? padEvents.slice(0, 2) : padEvents));
+            if (heritageAccompEvents.length > 0) {
+                accompEvents.push(...heritageAccompEvents);
             }
             events.push(...accompEvents);
         }
@@ -235,7 +243,7 @@ export class AmbientBrain {
             mischiefKind = wantPiano ? 'piano_run' : 'mini_solo';
             this.lastMischiefKind = mischiefKind;
             const span = Math.max(0, profile.mischiefCooldownMax - profile.mischiefCooldownMin);
-            const waitBars = profile.mischiefCooldownMin + Math.floor(this.random.next() * (span + 1));
+            const waitBars = profile.mischiefCooldownMin + 4 + Math.floor(this.random.next() * (span + 1));
             this.nextMischiefBar = epoch + waitBars;
         }
 
@@ -259,14 +267,14 @@ export class AmbientBrain {
             }
         }
 
-        // 3. BASS = глубокий дышащий прог/эмбиент-фундамент
+        // 3. BASS = чистый 1–2-нотный фундамент (НИКОГДА не дублирует аккорды пэда в суб-бас!)
         if (hints.bass) {
             const hBass = this.currentBassAxiom
                 ? this.renderHeritageLayer(resChord, epoch, this.currentBassAxiom.phrase, 'bass', tension, mosaicBar, profile)
                 : [];
             const gBass = renderAmbientBass(epoch, resChord, tension, profile, (n) => this.constrainBassOctave(n));
             const finalBass = ShadowBassist.render(
-                accompEvents,
+                [],
                 hBass,
                 gBass,
                 (n) => this.constrainBassOctave(n),
@@ -290,8 +298,11 @@ export class AmbientBrain {
                 mischiefLabel = solo.label;
                 melodyEvents = solo.events;
             } else if (this.currentMelodyAxiom) {
-                instrumentOverrides.melody = this.currentMelodyAxiom.preferredInstrument
+                const resolved = this.currentMelodyAxiom.preferredInstrument
                     ? resolveSemanticTimbre(this.currentMelodyAxiom.preferredInstrument, tension, 'melody', 'ambient')
+                    : melodyTimbre;
+                instrumentOverrides.melody = (PLAYABLE_MELODY_SAMPLERS.has(resolved) || resolved in UNIFIED_V2_REGISTRY)
+                    ? resolved
                     : melodyTimbre;
                 melodyEvents = this.renderHeritageLayer(resChord, epoch, this.currentMelodyAxiom.phrase, 'melody', tension, mosaicBar, profile);
             }
@@ -411,39 +422,39 @@ export class AmbientBrain {
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        if (this.random.next() < 0.18) {
+        if (this.random.next() < 0.14) {
             events.push({
                 type: 'sfx' as any,
                 note: 60,
-                time: this.random.next() * 3,
-                duration: 5.0,
-                weight: 0.45,
+                time: this.random.next() * 2.5,
+                duration: 3.6,
+                weight: 0.36,
                 technique: 'hit' as Technique,
                 dynamics: 'p',
                 phrasing: 'legato',
                 params: {
                     rules: {
                         categories: [
-                            { name: 'texture', weight: 0.46 },
-                            { name: 'glass', weight: 0.28 },
-                            { name: 'wood', weight: 0.14 },
-                            { name: 'bongo', weight: 0.08 },
-                            { name: 'laser', weight: 0.03 },
+                            { name: 'texture', weight: 0.50 },
+                            { name: 'glass', weight: 0.30 },
+                            { name: 'wood', weight: 0.12 },
+                            { name: 'bongo', weight: 0.05 },
+                            { name: 'laser', weight: 0.02 },
                             { name: 'voice', weight: 0.01 }
                         ]
                     }
                 }
             });
         }
-        if (this.random.next() < 0.28) {
-            const sparkleCount = calculateMusiNum(epoch, 17, this.seed, 2) + 2;
+        if (this.random.next() < 0.22) {
+            const sparkleCount = 2;
             for (let i = 0; i < sparkleCount; i++) {
                 events.push({
                     type: 'sparkles' as any,
                     note: 60 + i,
-                    time: i * 1.1,
-                    duration: 3.5,
-                    weight: 0.58,
+                    time: 0.5 + i * 1.8,
+                    duration: 2.8,
+                    weight: 0.42,
                     technique: 'hit' as Technique,
                     dynamics: 'p',
                     phrasing: 'legato'

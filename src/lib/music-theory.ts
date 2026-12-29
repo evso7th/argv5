@@ -155,6 +155,7 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
         const samplers = ['blackacoustic', 'telecaster', 'darktelecaster', 'cs80', 'yamahachords', 'guitarchords'];
         if (samplers.includes(clean)) {
             if (clean === 'blackacoustic') return 'blackAcoustic';
+            if (clean === 'darktelecaster') return 'darkTelecaster';
             if (clean === 'yamahachords') return 'yamahaChords';
             if (clean === 'guitarchords') return 'guitarChords';
             return clean;

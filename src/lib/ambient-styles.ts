@@ -256,22 +256,16 @@ export function renderAmbientPadChords(
   profile: AmbientStyleProfile,
   seed: number
 ): FractalEvent[] {
-  const root = chord.rootNote + 12;
+  const root = chord.rootNote;
   const isMinor = chord.chordType === 'minor';
   const third = isMinor ? 3 : 4;
-  const seventh = isMinor ? 10 : 11;
-  const add9 = 14;
 
-  // На пике в dark добавляем мистическое тритоновое напряжение в верхний голос
-  const intervals =
-    profile.id === 'cosmic_monolith' && tension > 0.70
-      ? [0, 3, 6, 10]
-      : [0, third, 7, tension > 0.42 ? seventh : 12, ...(tension > 0.68 ? [add9] : [])];
-
-  // Держим пэд строго ниже солиста (C3–C5), чтобы парящая мелодия не тонула в середине
+  // Прозрачное 3-голосное трезвучие (корень + квинта + терция) без мутного нагромождения 7/9/b5.
+  // Строго ниже мелодии (C3–A4), короткий чистый хвост, чтобы аккорды не смешивались между тактами.
+  const intervals = [0, 7, third];
   const wrapPad = (midi: number) => {
     let n = midi;
-    while (n > 72) n -= 12;
+    while (n > 69) n -= 12;
     while (n < 48) n += 12;
     return n;
   };
@@ -279,16 +273,16 @@ export function renderAmbientPadChords(
   return intervals.map((iv, idx) => ({
     type: 'accompaniment',
     note: wrapPad(root + iv),
-    time: idx * 0.09,
-    duration: 3.9,
-    weight: clamp(profile.padWeight + tension * 0.06 - idx * 0.04, 0.28, 0.62),
+    time: idx * 0.03,
+    duration: 3.4,
+    weight: clamp(profile.padWeight + tension * 0.04 - idx * 0.05, 0.26, 0.50),
     technique: 'swell' as Technique,
-    dynamics: tension > 0.6 ? 'mp' : 'p',
+    dynamics: 'p' as Dynamics,
     phrasing: 'legato' as Phrasing,
-    pan: idx % 2 === 0 ? -0.22 : 0.22,
+    pan: idx === 0 ? 0 : (idx === 1 ? -0.28 : 0.28),
     params: {
-      attack: 0.48 + idx * 0.06,
-      release: 2.8,
+      attack: 0.42 + idx * 0.05,
+      release: 1.55,
       isAmbientPad: true,
       seedOffset: seededRand(seed + epoch, 11 + idx),
     },
@@ -305,41 +299,41 @@ export function renderAmbientArpeggio(
   profile: AmbientStyleProfile,
   seed: number
 ): FractalEvent[] {
-  if (seededRand(seed + epoch, 211) > profile.arpChance) return [];
+  if (seededRand(seed + epoch, 211) > Math.min(profile.arpChance, 0.62)) return [];
 
-  const root = chord.rootNote + 12;
+  const root = chord.rootNote;
   const isMinor = chord.chordType === 'minor';
-  const scale = isMinor ? [0, 3, 7, 10, 12, 14] : [0, 4, 7, 11, 12, 14];
-  const slots = profile.percStyle === 'monolith_poly'
-    ? [0, 2.4, 4.8, 7.2, 9.6]
-    : [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5];
+  const third = isMinor ? 3 : 4;
+  // Только чистые аккордовые опоры, без хаотичных скачков.
+  const chordTones = [0, 7, 12, 12 + third];
   const barIn4 = ((epoch % 4) + 4) % 4;
-  // На такте кульминации (3-й такт фразы) чуть разрежаем арпеджио, давая место солисту
-  const countCap = barIn4 === 2 ? Math.min(4, Math.max(2, Math.round(slots.length * 0.5))) : slots.length;
-  const count = Math.min(countCap, Math.max(2, Math.round(slots.length * clamp(profile.arpDensity * (0.62 + tension * 0.38), 0.28, 0.88))));
+  // Раскладываем по ВСЕМУ такту (не сбиваем в первую долю!).
+  const beatSlots = barIn4 === 2
+    ? [1.5, 3.0]
+    : (epoch % 2 === 0 ? [0.5, 2.0, 3.25] : [1.0, 2.25, 3.5]);
 
-  const events: FractalEvent[] = [];
-  for (let i = 0; i < count; i++) {
-    const t = slots[i];
-    const deg = scale[(i + (epoch % 2) + Math.floor(seededRand(seed + epoch, 223 + i) * 3)) % scale.length];
-    events.push({
+  return beatSlots.map((beat, i) => {
+    const midi = root + chordTones[(i + (epoch % 2)) % chordTones.length];
+    let safeMidi = midi;
+    while (safeMidi > 70) safeMidi -= 12;
+    while (safeMidi < 50) safeMidi += 12;
+    return {
       type: 'pianoAccompaniment',
-      note: wrapAmbientNote(root + deg - (i % 2 === 0 ? 12 : 0), { ...profile, melodyFloor: 48, melodyCeiling: 74 }),
-      time: t * TICK_TO_BEAT,
-      duration: 1.35 * TICK_TO_BEAT,
-      weight: clamp(0.30 + (i % 2 === 0 ? 0.06 : 0) + tension * 0.09, 0.24, 0.52),
+      note: safeMidi,
+      time: beat,
+      duration: 0.85,
+      weight: clamp(0.28 + tension * 0.07, 0.24, 0.42),
       technique: 'swell' as Technique,
       dynamics: 'p' as Dynamics,
       phrasing: 'legato' as Phrasing,
-      pan: i % 2 === 0 ? -0.34 : 0.34,
+      pan: i % 2 === 0 ? -0.38 : 0.38,
       params: {
-        attack: 0.03,
-        release: 1.45,
+        attack: 0.025,
+        release: 0.95,
         isAmbientArp: true,
       },
-    });
-  }
-  return events;
+    };
+  });
 }
 
 /**
@@ -355,154 +349,144 @@ export function renderAmbientFallbackMelody(
 ): FractalEvent[] {
   const phraseIdx = Math.floor(epoch / 4);
   const barIn4 = ((epoch % 4) + 4) % 4;
-  const root = chord.rootNote + 12;
   const isMinor = chord.chordType === 'minor';
 
-  // Выбираем певучий архетип на целую 4-тактовую фразу (чтобы мелодия «помнила себя»).
+  // Единая цельная тональная основа для 4-тактовой темы (никаких рваных по-нотных скачков на ±12!).
+  let baseRoot = chord.rootNote + 12;
+  while (baseRoot > 72) baseRoot -= 12;
+  while (baseRoot < 60) baseRoot += 12;
+
   const archetype = Math.floor(seededRand(seed + phraseIdx * 13, 701) * 4);
-  const liftOctave = seededRand(seed + phraseIdx * 7, 709) > 0.45 ? 12 : 0;
-
-  // Ладовые опоры: дорийско-минорная кантилена / светлый лидийско-мажорный простор / мрачный минор с ♭5.
   const b3 = isMinor ? 3 : 4;
+  const fifth = 7;
+  const sixth = isMinor ? 9 : 9;
   const b7 = isMinor ? 10 : 11;
-  const fourth = profile.id === 'cosmic_monolith' ? 6 : (isMinor ? 5 : 5);
-  const sixth = isMinor ? 9 : 9; // дорийская 6-я — узнаваемый оттенок Гилмора / Wakeman
 
-  // Схема одной ноты в такте: { b: доля (0..3.75), iv: полутоны от тоники, d: длительность в долях, w: сила, tech }
   type NoteStep = { b: number; iv: number; d: number; w: number; tech: Technique; dyn?: Dynamics };
   let barNotes: NoteStep[] = [];
 
   if (archetype === 0) {
-    // 1. Gilmour Horizon (Shine On): длинные поющие входы, затактовый подъём, вершина на 3-м такте.
+    // 1. Gilmour Horizon (Shine On): плавная кантилена в пределах одной октавы.
     if (barIn4 === 0) {
       barNotes = [
-        { b: 0.0, iv: 7, d: 2.3, w: 0.88, tech: 'vb', dyn: 'mf' },
-        { b: 2.5, iv: b3 + 12, d: 1.4, w: 0.92, tech: 'swell', dyn: 'mf' },
+        { b: 0.0, iv: fifth, d: 2.3, w: 0.90, tech: 'vb', dyn: 'mf' },
+        { b: 2.5, iv: fifth + 2, d: 1.2, w: 0.88, tech: 'swell', dyn: 'mf' },
       ];
     } else if (barIn4 === 1) {
       barNotes = [
-        { b: 0.0, iv: 12, d: 1.8, w: 0.86, tech: 'vb', dyn: 'mp' },
-        { b: 2.0, iv: 14, d: 0.7, w: 0.82, tech: 'slide', dyn: 'mp' },
-        { b: 2.75, iv: b3 + 12, d: 1.2, w: 0.90, tech: 'vb', dyn: 'mf' },
+        { b: 0.0, iv: b3 + 12 - 12, d: 1.6, w: 0.86, tech: 'vb', dyn: 'mp' },
+        { b: 1.75, iv: fifth, d: 1.9, w: 0.92, tech: 'vb', dyn: 'mf' },
       ];
     } else if (barIn4 === 2) {
       barNotes = [
-        { b: 0.0, iv: 19, d: 2.0, w: 0.96, tech: 'vb', dyn: 'f' },
-        { b: 2.25, iv: 14, d: 0.65, w: 0.86, tech: 'hit', dyn: 'mf' },
-        { b: 3.0, iv: 12 + b3, d: 1.0, w: 0.90, tech: 'vb', dyn: 'mf' },
+        { b: 0.0, iv: 12, d: 1.9, w: 0.98, tech: 'vb', dyn: 'f' },
+        { b: 2.25, iv: b7, d: 0.7, w: 0.88, tech: 'hit', dyn: 'mf' },
+        { b: 3.0, iv: fifth, d: 0.9, w: 0.88, tech: 'swell', dyn: 'mf' },
       ];
     } else {
       barNotes = [
-        { b: 0.0, iv: 14, d: 1.4, w: 0.84, tech: 'swell', dyn: 'mp' },
-        { b: 1.5, iv: 12, d: 2.4, w: 0.86, tech: 'vb', dyn: 'mp' },
+        { b: 0.0, iv: b3, d: 1.3, w: 0.84, tech: 'swell', dyn: 'mp' },
+        { b: 1.5, iv: 0, d: 2.2, w: 0.88, tech: 'vb', dyn: 'mp' },
       ];
     }
   } else if (archetype === 1) {
-    // 2. Wakeman Cathedral: благородная певучая арка через 9-ю и 6-ю ступени.
+    // 2. Wakeman Cathedral: благородная восходящая-нисходящая арка по ступеням.
     if (barIn4 === 0) {
       barNotes = [
-        { b: 0.0, iv: 12, d: 1.5, w: 0.86, tech: 'swell', dyn: 'mp' },
-        { b: 1.5, iv: 14, d: 1.0, w: 0.88, tech: 'hit', dyn: 'mf' },
-        { b: 2.5, iv: 12 + b3, d: 1.5, w: 0.92, tech: 'vb', dyn: 'mf' },
+        { b: 0.0, iv: 0, d: 1.3, w: 0.86, tech: 'swell', dyn: 'mp' },
+        { b: 1.5, iv: 2, d: 0.9, w: 0.88, tech: 'hit', dyn: 'mf' },
+        { b: 2.5, iv: b3, d: 1.3, w: 0.92, tech: 'vb', dyn: 'mf' },
       ];
     } else if (barIn4 === 1) {
       barNotes = [
-        { b: 0.0, iv: 12 + fourth, d: 1.3, w: 0.90, tech: 'hit', dyn: 'mf' },
-        { b: 1.5, iv: 19, d: 1.4, w: 0.94, tech: 'vb', dyn: 'mf' },
-        { b: 3.0, iv: 12 + sixth, d: 1.0, w: 0.88, tech: 'swell', dyn: 'mf' },
+        { b: 0.0, iv: 5, d: 1.3, w: 0.90, tech: 'hit', dyn: 'mf' },
+        { b: 1.5, iv: fifth, d: 2.1, w: 0.94, tech: 'vb', dyn: 'mf' },
       ];
     } else if (barIn4 === 2) {
       barNotes = [
-        { b: 0.0, iv: 12 + b7, d: 1.1, w: 0.92, tech: 'hit', dyn: 'f' },
-        { b: 1.25, iv: 24, d: 1.9, w: 0.98, tech: 'vb', dyn: 'f' },
-        { b: 3.25, iv: 19, d: 0.75, w: 0.84, tech: 'slide', dyn: 'mf' },
+        { b: 0.0, iv: sixth, d: 1.1, w: 0.92, tech: 'hit', dyn: 'f' },
+        { b: 1.25, iv: 12, d: 2.3, w: 0.98, tech: 'vb', dyn: 'f' },
       ];
     } else {
       barNotes = [
-        { b: 0.0, iv: 12 + sixth, d: 1.1, w: 0.84, tech: 'hit', dyn: 'mp' },
-        { b: 1.25, iv: 19, d: 2.6, w: 0.88, tech: 'vb', dyn: 'mp' },
+        { b: 0.0, iv: fifth, d: 1.3, w: 0.86, tech: 'hit', dyn: 'mp' },
+        { b: 1.5, iv: b3, d: 2.2, w: 0.88, tech: 'vb', dyn: 'mp' },
       ];
     }
   } else if (archetype === 2) {
     // 3. Good Earth Lyrical: светлый перекличковый мотив «вопрос — ответ — полёт — покой».
     if (barIn4 === 0) {
       barNotes = [
-        { b: 0.5, iv: 7, d: 0.75, w: 0.82, tech: 'hit', dyn: 'mp' },
-        { b: 1.25, iv: 12, d: 0.9, w: 0.86, tech: 'hit', dyn: 'mp' },
-        { b: 2.25, iv: 14, d: 1.65, w: 0.90, tech: 'vb', dyn: 'mf' },
+        { b: 0.5, iv: b3, d: 0.7, w: 0.84, tech: 'hit', dyn: 'mp' },
+        { b: 1.25, iv: 5, d: 0.75, w: 0.88, tech: 'hit', dyn: 'mf' },
+        { b: 2.25, iv: fifth, d: 1.5, w: 0.92, tech: 'vb', dyn: 'mf' },
       ];
     } else if (barIn4 === 1) {
       barNotes = [
-        { b: 0.5, iv: 12, d: 0.75, w: 0.84, tech: 'hit', dyn: 'mp' },
-        { b: 1.25, iv: 12 + b3, d: 0.9, w: 0.88, tech: 'hit', dyn: 'mf' },
-        { b: 2.25, iv: 19, d: 1.65, w: 0.92, tech: 'vb', dyn: 'mf' },
+        { b: 0.5, iv: 5, d: 0.7, w: 0.84, tech: 'hit', dyn: 'mp' },
+        { b: 1.25, iv: fifth, d: 0.75, w: 0.88, tech: 'hit', dyn: 'mf' },
+        { b: 2.25, iv: b7, d: 1.5, w: 0.92, tech: 'vb', dyn: 'mf' },
       ];
     } else if (barIn4 === 2) {
       barNotes = [
-        { b: 0.0, iv: 12 + sixth, d: 0.65, w: 0.88, tech: 'hit', dyn: 'mf' },
-        { b: 0.75, iv: 19, d: 0.65, w: 0.90, tech: 'hit', dyn: 'mf' },
-        { b: 1.5, iv: 12 + b7, d: 1.2, w: 0.94, tech: 'vb', dyn: 'f' },
-        { b: 2.75, iv: 19, d: 1.2, w: 0.88, tech: 'swell', dyn: 'mf' },
+        { b: 0.0, iv: 12, d: 1.6, w: 0.96, tech: 'vb', dyn: 'f' },
+        { b: 1.75, iv: b7, d: 0.9, w: 0.90, tech: 'hit', dyn: 'mf' },
+        { b: 2.75, iv: fifth, d: 1.0, w: 0.88, tech: 'swell', dyn: 'mf' },
       ];
     } else {
       barNotes = [
-        { b: 0.0, iv: 12 + b3, d: 1.3, w: 0.84, tech: 'hit', dyn: 'mp' },
-        { b: 1.5, iv: 14, d: 2.4, w: 0.86, tech: 'vb', dyn: 'mp' },
+        { b: 0.0, iv: b3, d: 1.2, w: 0.84, tech: 'hit', dyn: 'mp' },
+        { b: 1.5, iv: 2, d: 2.1, w: 0.88, tech: 'vb', dyn: 'mp' },
       ];
     }
   } else {
-    // 4. Starlight Long-Line: максимально широкие «дышащие» линии с затактовой искрой.
+    // 4. Starlight Long-Line: по 2 широкие поющие ноты на такт с чистым пространством.
     if (barIn4 === 0) {
       barNotes = [
-        { b: 0.0, iv: 12, d: 3.1, w: 0.90, tech: 'vb', dyn: 'mf' },
-        { b: 3.25, iv: 14, d: 0.7, w: 0.80, tech: 'swell', dyn: 'mp' },
+        { b: 0.0, iv: fifth, d: 2.6, w: 0.92, tech: 'vb', dyn: 'mf' },
+        { b: 2.75, iv: b3, d: 1.0, w: 0.84, tech: 'swell', dyn: 'mp' },
       ];
     } else if (barIn4 === 1) {
       barNotes = [
-        { b: 0.0, iv: 19, d: 2.8, w: 0.92, tech: 'vb', dyn: 'mf' },
-        { b: 3.0, iv: 12 + fourth, d: 0.9, w: 0.82, tech: 'slide', dyn: 'mp' },
+        { b: 0.0, iv: 12, d: 2.5, w: 0.94, tech: 'vb', dyn: 'mf' },
+        { b: 2.75, iv: fifth, d: 1.0, w: 0.86, tech: 'slide', dyn: 'mp' },
       ];
     } else if (barIn4 === 2) {
       barNotes = [
-        { b: 0.0, iv: 12 + b3, d: 1.6, w: 0.90, tech: 'swell', dyn: 'mf' },
-        { b: 1.75, iv: 19, d: 2.15, w: 0.96, tech: 'vb', dyn: 'f' },
+        { b: 0.0, iv: b3 + 12 - 12, d: 1.4, w: 0.90, tech: 'swell', dyn: 'mf' },
+        { b: 1.5, iv: 12, d: 2.2, w: 0.98, tech: 'vb', dyn: 'f' },
       ];
     } else {
       barNotes = [
-        { b: 0.0, iv: 12 + b7, d: 1.2, w: 0.86, tech: 'hit', dyn: 'mp' },
-        { b: 1.5, iv: 12, d: 2.4, w: 0.84, tech: 'vb', dyn: 'mp' },
+        { b: 0.0, iv: fifth, d: 1.2, w: 0.86, tech: 'hit', dyn: 'mp' },
+        { b: 1.5, iv: 0, d: 2.2, w: 0.88, tech: 'vb', dyn: 'mp' },
       ];
     }
   }
 
-  // Лёгкая вариация орнамента между фразами без потери темы.
-  const singingProfile: AmbientStyleProfile = {
-    ...profile,
-    melodyFloor: Math.max(profile.melodyFloor, 62), // D4 — всегда выше пэда (C3–C5)
-    melodyCeiling: Math.max(profile.melodyCeiling, 83),
-  };
+  // Сдвигаем ВСЮ фразу целиком (никогда не ломаем контур по одной ноте!).
+  const phraseMin = Math.min(...barNotes.map(n => baseRoot + n.iv));
+  const phraseMax = Math.max(...barNotes.map(n => baseRoot + n.iv));
+  let phraseShift = 0;
+  if (phraseMin < 64) phraseShift = 12;
+  else if (phraseMax > 84) phraseShift = -12;
 
-  return barNotes.map((n, i) => {
-    const jitter = i > 0 ? (seededRand(seed + epoch, 730 + i) - 0.5) * 0.08 : 0;
-    const octBoost = n.iv >= 19 ? 0 : liftOctave;
-    const rawMidi = root + n.iv + (root + n.iv + octBoost <= singingProfile.melodyCeiling ? octBoost : 0);
-    return {
-      type: 'melody',
-      note: wrapAmbientNote(rawMidi, singingProfile),
-      time: clamp(n.b + jitter, 0, 3.75),
-      duration: Math.max(0.55, n.d),
-      weight: clamp(n.w * (0.94 + tension * 0.08), 0.78, 1.04),
-      technique: n.tech,
-      dynamics: n.dyn || (tension > 0.60 ? 'mf' : 'mp'),
-      phrasing: 'legato' as Phrasing,
-      params: {
-        attack: Math.min(profile.melodyAttack, 0.03),
-        release: profile.melodyRelease,
-        isAmbientSingingTheme: true,
-        themeArchetype: archetype,
-      },
-    };
-  });
+  return barNotes.map((n) => ({
+    type: 'melody',
+    note: baseRoot + n.iv + phraseShift,
+    time: clamp(n.b, 0, 3.65),
+    duration: Math.max(0.6, n.d),
+    weight: clamp(n.w * (0.95 + tension * 0.06), 0.80, 1.04),
+    technique: n.tech,
+    dynamics: n.dyn || (tension > 0.60 ? 'mf' : 'mp'),
+    phrasing: 'legato' as Phrasing,
+    params: {
+      attack: Math.min(profile.melodyAttack, 0.025),
+      release: Math.min(profile.melodyRelease, 1.6),
+      isAmbientSingingTheme: true,
+      themeArchetype: archetype,
+    },
+  }));
 }
 
 /**
@@ -516,11 +500,11 @@ export function renderAmbientHarmonySpice(
   profile: AmbientStyleProfile,
   seed: number
 ): { events: FractalEvent[]; timbre: string } | null {
-  if (seededRand(seed + epoch, 353) > profile.harmonySpiceChance) return null;
+  if (seededRand(seed + epoch, 353) > Math.min(profile.harmonySpiceChance, 0.28)) return null;
 
   const timbreIdx = calculateMusiNum(Math.floor(epoch / 2), 23, seed, profile.harmonyTimbres.length);
   const timbre = profile.harmonyTimbres[timbreIdx];
-  const root = chord.rootNote + 12;
+  const root = chord.rootNote;
   const isMinor = chord.chordType === 'minor';
   const pc = ((chord.rootNote % 12) + 12) % 12;
   const chordName = MIDI_NOTE_NAMES_SHARP[pc] + (isMinor ? 'm' : '');
@@ -533,37 +517,36 @@ export function renderAmbientHarmonySpice(
       events: [
         {
           type: 'harmony',
-          note: wrapAmbientNote(root + (barIn2 === 0 ? third : 7), profile),
-          time: 1.5 * TICK_TO_BEAT,
-          duration: 3.0,
-          weight: clamp(profile.harmonySpiceWeight + tension * 0.08, 0.30, 0.56),
+          note: wrapAmbientNote(root + 12 + (barIn2 === 0 ? third : 7), { ...profile, melodyFloor: 58, melodyCeiling: 74 }),
+          time: 1.5,
+          duration: 1.8,
+          weight: clamp(profile.harmonySpiceWeight + tension * 0.05, 0.24, 0.42),
           technique: 'swell' as Technique,
           dynamics: 'p',
           phrasing: 'legato' as Phrasing,
-          pan: 0.32,
-          params: { attack: 0.55, release: 2.2 },
+          pan: 0.36,
+          params: { attack: 0.45, release: 1.1 },
         },
       ],
     };
   }
 
-  // Теневой гитарный аккорд — мягкий редкий «перчик» на 2-й или 3-й доле (не забивает мелодию и пэд)
-  const hitTick = barIn2 === 0 ? 6 : 3;
+  // Деликатный теневой аккорд — редкий «перчик» на 3-й доле (не перебивает атаку мелодии и пэда).
   return {
     timbre,
     events: [
       {
         type: 'harmony',
-        note: wrapAmbientNote(root, profile),
-        time: hitTick * TICK_TO_BEAT,
-        duration: 2.2,
-        weight: clamp(profile.harmonySpiceWeight + tension * 0.10, 0.32, 0.60),
+        note: root + 12,
+        time: barIn2 === 0 ? 2.0 : 2.5,
+        duration: 1.3,
+        weight: clamp(profile.harmonySpiceWeight + tension * 0.06, 0.26, 0.44),
         technique: 'hit' as Technique,
-        dynamics: 'mp',
+        dynamics: 'p',
         phrasing: 'legato' as Phrasing,
         chordName,
-        pan: barIn2 === 0 ? 0.34 : -0.34,
-        params: { attack: 0.015, release: 1.8, isGuitarSpice: true },
+        pan: barIn2 === 0 ? 0.38 : -0.38,
+        params: { attack: 0.015, release: 0.95, isGuitarSpice: true },
       },
     ],
   };

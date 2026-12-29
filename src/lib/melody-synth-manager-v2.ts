@@ -223,12 +223,7 @@ export class MelodySynthManagerV2 {
        if (preset) {
            await this.loadInstrument(instrumentName, isBassPart ? 'bass' : (preset.type || 'synth'));
        } else {
-           if (this.synth) {
-               const old = this.synth;
-               this.scheduleCleanup(old, 5000, `setInstrument-${Date.now()}`);
-               this.synth = null;
-           }
-           this.activePresetName = instrumentName;
+           console.warn(`[MelodySynthManagerV2:${this.partName}] Unknown preset "${instrumentName}", keeping "${this.activePresetName}"`);
        }
     }
 

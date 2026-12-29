@@ -38,6 +38,13 @@ export class GeneticMemoryDecorator {
         const isFoundry = genre === 'foundry';
         const isHighEnergy = genre === 'psybient' || isFoundry || genre === 'trance';
 
+        // В эмбиенте паузы между фразами и прозрачность ландшафта священны — не заливаем их случайным филлером.
+        if (String(genre).toLowerCase() === 'ambient') {
+            pianoFillerState = null;
+            melodyFillerState = null;
+            return events;
+        }
+
         // --- 1. PIANO FILLER ---
         const hasPiano = events.some(e => e.type === 'pianoAccompaniment');
         if (hasPiano) {

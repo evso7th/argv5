@@ -140,6 +140,14 @@ export class FractalMusicEngine {
         for (let i = 0; i < reordered.length; i++) {
             this.lotterySchedule.set(reordered[i], Math.floor(i / 2));
         }
+    } else if (this.config.genre === 'ambient') {
+        // В эмбиенте пэд-ландшафт и мелодия звучат сразу с 1-го такта (без ~28 с тишины).
+        this.lotterySchedule.set('accompaniment', 0);
+        this.lotterySchedule.set('melody', 0);
+        const rest = reordered.filter(p => p !== 'accompaniment' && p !== 'melody');
+        rest.forEach((p, idx) => {
+            this.lotterySchedule.set(p, idx < 2 ? 1 : (idx < 4 ? 2 : 4));
+        });
     } else {
         this.lotterySchedule.set(reordered[0], 0);
         this.lotterySchedule.set(reordered[1], 0);

@@ -104,6 +104,9 @@ export class ShadowDrummer {
         const isAmbient = genre === 'ambient';
         const isBluesLike = genre === 'blues' || genre === 'cyber_blues';
 
+        // В эмбиенте не заменяем мягкую перкуссию громкими рок-сбивками.
+        if (isAmbient) return events;
+
         const melodyNotesInFillZone = (!isTrance && !isAmbient)
             ? events.filter(e => {
                 const types = Array.isArray(e.type) ? e.type : [e.type];
