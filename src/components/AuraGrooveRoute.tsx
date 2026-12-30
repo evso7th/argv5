@@ -4,10 +4,11 @@
  *         в стиле Google Play / Yandex Music без изменения базовой тонкой линии и без нагрузки на аудио.
  * #ЧТО:
  *   - Базовая линия `1px` (`bg-white/10`) сохранена нетронутой и выровнена строго по вертикальному центру.
- *   - Поверх неё добавлено заполнение в виде частой плавной синусоиды (SVG с периодом `14px`,
- *     цвет `hudColor`, обрезается по ширине `currentBar / totalBars`), плавно скользящей при
- *     воспроизведении через GPU CSS `translate3d` (`progress-wave-scroll`).
- * #ЭФФЕКТ: Чёткая, живая волнистая шкала прогресса поверх исходной линии при нулевой нагрузке на звук.
+ *   - Поверх неё добавлено заполнение в виде плавной синусоиды (SVG с периодом `42px` — частота снижена в 3 раза
+ *     относительно исходных `14px`, 10 циклов = `420px`, цвет `hudColor`, обрезается по ширине `currentBar / totalBars`),
+ *     плавно скользящей при воспроизведении через GPU CSS `translate3d` (`progress-wave-scroll`, `3.6s` для прежней линейной скорости).
+ *   - Обновлена строка версии проекта в футере окна Info: `AuraGroove v 2.0.1. CC BY 4.0`.
+ * #ЭФФЕКТ: Более спокойная, редкая синусоида (в 3 раза ниже частота) поверх исходной линии `1px` с сохранением плавного движения.
  */
 'use client';
 
@@ -592,10 +593,10 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
 
                     {(() => {
                         const progressPct = Math.min(100, Math.max(0, (props.currentBar / (props.totalBars || 1)) * 100));
-                        // 28 seamless sine cycles (period 14px -> 392px) centered at y=7 inside 14px height
-                        const wavePath = Array.from({ length: 28 }, (_, i) => {
-                            const x0 = i * 14;
-                            return `${i === 0 ? 'M' : 'L'}${x0},7 C${x0 + 2.5},2.2 ${x0 + 4.5},2.2 ${x0 + 7},7 C${x0 + 9.5},11.8 ${x0 + 11.5},11.8 ${x0 + 14},7`;
+                        // 10 seamless sine cycles (period 42px -> 420px; 3x lower frequency than 14px) centered at y=7 inside 14px height
+                        const wavePath = Array.from({ length: 10 }, (_, i) => {
+                            const x0 = i * 42;
+                            return `${i === 0 ? 'M' : 'L'}${x0},7 C${x0 + 7.5},2.2 ${x0 + 13.5},2.2 ${x0 + 21},7 C${x0 + 28.5},11.8 ${x0 + 34.5},11.8 ${x0 + 42},7`;
                         }).join(' ');
                         return (
                             <div className="absolute top-[71%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-[85vw] max-w-[340px] h-[14px] z-10 pointer-events-none flex items-center">
@@ -605,13 +606,13 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
                                     style={{ width: `${progressPct}%` }}
                                 >
                                     <svg
-                                        width="392"
+                                        width="420"
                                         height="14"
-                                        viewBox="0 0 392 14"
+                                        viewBox="0 0 420 14"
                                         fill="none"
-                                        className="block max-w-none h-[14px] w-[392px] animate-progress-wave"
+                                        className="block max-w-none h-[14px] w-[420px] animate-progress-wave"
                                         style={{
-                                            animation: 'progress-wave-scroll 1.2s linear infinite',
+                                            animation: 'progress-wave-scroll 3.6s linear infinite',
                                             animationPlayState: optimisticIsPlaying ? 'running' : 'paused',
                                             willChange: optimisticIsPlaying ? 'transform' : 'auto',
                                         }}
@@ -1213,7 +1214,7 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
                     </Tabs>
                     
                     <div className="p-4 bg-muted/30 border-t border-primary/10 flex justify-between items-center px-6 shrink-0">
-                        <span className="text-[9px] font-black uppercase opacity-40">AuraGroove v 1.8.CC BY 4.0</span>
+                        <span className="text-[9px] font-black uppercase opacity-40">AuraGroove v 2.0.1. CC BY 4.0</span>
                         <Button variant="ghost" size="sm" onClick={() => setIsInfoOpen(false)} className="text-[10px] font-black uppercase h-8 px-4">{t('btn_close')}</Button>
                     </div>
                 </DialogContent>

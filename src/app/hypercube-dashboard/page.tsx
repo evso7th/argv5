@@ -1,8 +1,10 @@
 'use client';
 
 /**
- * @fileOverview DNA Auditor V17.17 — "Golden Standard".
- * #ЗАЧЕМ: Полное удаление SpectrumAnalyzer и Activity индикаторов.
+ * @fileOverview DNA Auditor v 2.0.1. CC BY 4.0 — "Golden Standard".
+ * #ЧТО: Обновлена строка версии проекта в подзаголовке терминала (`Ver 17.17` -> `v 2.0.1. CC BY 4.0`) и шапка файла.
+ * #ЗАЧЕМ: Единообразная фиксация версии проекта `v 2.0.1. CC BY 4.0` во всех экранах приложения.
+ * #ЭФФЕКТ: В DNA Auditor отображается актуальная версия и лицензия проекта без изменения логики терминала.
  */
 
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -781,7 +783,7 @@ function AuditorContent() {
                 <ShieldCheck className="h-3.5 w-3.5" /> Root Access: Full Control
              </Badge>
           </div>
-          <p className="text-muted-foreground uppercase text-[10px] font-black tracking-widest opacity-60">Masterforge Root Terminal | Ver 17.17</p>
+          <p className="text-muted-foreground uppercase text-[10px] font-black tracking-widest opacity-60">Masterforge Root Terminal | v 2.0.1. CC BY 4.0</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => toast({ title: "Operation Restricted" })} className="gap-2 text-primary border-primary/30"><RefreshCw className="h-4 w-4" /> Sync Registry</Button>

@@ -1,10 +1,14 @@
 /**
- * @file AuraGroove Music Worker V9.3 — "No Catch-up Burst Edition".
- * #ЗАЧЕМ: При задержке вкладки/потока на 1–2 такта планировщик возвращал `25ms` и
- *         «выстреливал» несколько тактов подряд, наслаивая удары бочки.
- * #ЧТО: Если до следующего такта осталось меньше `stepMs * 0.25`, расписание мягко
- *       перепривязывается к `now + stepMs` вместо очереди с шагом 25мс.
- * #ЭФФЕКТ: После любых пауз/фризов воспроизведение продолжается ровно, без пулемётных очередей тактов.
+ * @file AuraGroove Music Worker V9.4 — "Declarative Genetics & Clean Heritage".
+ * #ЧТО:
+ *   - В `pickActiveAnchor()` исключаются аксиомы с `ignored === true`, а выбор донора переведён
+ *     с `Math.random()` на детерминированный PRNG по `seed`.
+ *   - В `GeneticMemoryDecorator.fillGaps()` передаются `useHeritage`, `mood`, `activeAnchorId`, `strictIsolation`.
+ *   - Поверх `evolve()` подключён изолированный слой `HeritageGeneticsEngine` (мгновенный откат через `geneticsFlags.enabled = false`).
+ *   - Добавлены команды `update_masterpieces` и `update_genetics_flags`.
+ * #ЗАЧЕМ: Чистое Наследие, воспроизводимость по `seed`, настоящие музыкальные кроссоверы/мутации
+ *         и мгновенный откат без вмешательства в код 7 жанровых «мозгов».
+ * #ЭФФЕКТ: Ноль чужих жанров/игнорируемых треков, эволюция тем и лайков под флагом безопасности.
  */
 import type { WorkerSettings, Mood, Genre, InstrumentPart } from '@/types/music';
 import { FractalMusicEngine } from '@/lib/fractal-music-engine';
@@ -13,6 +17,10 @@ import { getBlueprint } from '@/lib/blueprints';
 import { normalizeStr, keyToMidiRoot, clampHeritageBpm } from '@/lib/music-theory';
 import { ShadowDrummer } from '@/lib/assets/drum-fill-registry';
 import { GeneticMemoryDecorator } from '@/lib/genetic-memory-decorator';
+import { DEFAULT_GENETICS_FLAGS, type GeneticsFlags } from '@/lib/genetics-config';
+import { HeritageGeneticsEngine } from '@/lib/heritage-genetics';
+
+const heritageGenetics = new HeritageGeneticsEngine();
 
 let fractalMusicEngine: FractalMusicEngine | undefined;
 let lastSparkleTime = -Infinity;
@@ -41,6 +49,8 @@ const Scheduler = {
     sessionLickHistory: [] as string[],
     sessionAxiomHistory: [] as string[], 
     cloudAxiomPool: [] as any[], 
+    masterpiecesPool: [] as any[],
+    geneticsFlags: { ...DEFAULT_GENETICS_FLAGS } as Partial<GeneticsFlags>,
     filterRotationIndex: 0,
     playedTrackHistory: [] as string[],
     awaitingDirective: false,
@@ -120,7 +130,7 @@ const Scheduler = {
             };
 
             const genreMatchedAxioms = this.cloudAxiomPool.filter(ax => {
-                if (!ax) return false;
+                if (!ax || ax.ignored === true) return false;
                 const genres = (Array.isArray(ax.genre) ? ax.genre : [ax.genre]).map(g => String(g || '').toLowerCase());
                 return genres.some(isAllowedGenre);
             });
@@ -143,7 +153,9 @@ const Scheduler = {
                     this.playedTrackHistory = this.playedTrackHistory.filter(id => !uniqueIds.includes(id));
                 }
 
-                pickedId = pool[Math.floor(Math.random() * pool.length)];
+                const pickSeed = ((Math.floor(this.settings.seed || 1) + this.filterRotationIndex * 7919 + this.suiteCount * 101) >>> 0) || 1;
+                const deterministicIdx = ((pickSeed * 1664525 + 1013904223) >>> 0) % pool.length;
+                pickedId = pool[deterministicIdx];
             }
         }
 
@@ -180,7 +192,8 @@ const Scheduler = {
         this.awaitingDirective = false;
         if (resetBarCount) {
             this.barCount = 0;
-            GeneticMemoryDecorator.reset(); 
+            GeneticMemoryDecorator.reset();
+            heritageGenetics.reset();
         }
         
         const blueprint = getBlueprint(settings.genre, settings.mood);
@@ -200,6 +213,8 @@ const Scheduler = {
             sessionLickHistory: this.sessionLickHistory,
             sessionAxiomHistory: this.sessionAxiomHistory, 
             cloudAxioms: this.cloudAxiomPool,
+            masterpieces: this.masterpiecesPool,
+            geneticsFlags: this.geneticsFlags,
             isImprovising: isImprovising
         };
 
@@ -370,7 +385,9 @@ const Scheduler = {
             }
 
             const foundChord = fractalMusicEngine.suiteDNA?.harmonyTrack.find(chord => this.barCount >= chord.bar && this.barCount < chord.bar + chord.durationBars);
-            const currentRoot = foundChord?.rootNote || fractalMusicEngine.suiteDNA?.harmonyTrack[0].rootNote || 60;
+            const currentChord = foundChord || fractalMusicEngine.suiteDNA?.harmonyTrack[0];
+            const currentRoot = currentChord?.rootNote || 60;
+            const strictIsolation = (this.geneticsFlags.strictHeritageIsolation ?? DEFAULT_GENETICS_FLAGS.strictHeritageIsolation);
 
             const memorizedEvents = GeneticMemoryDecorator.fillGaps(
                 payload.events,
@@ -378,11 +395,33 @@ const Scheduler = {
                 payload.tension,
                 this.cloudAxiomPool,
                 currentRoot,
-                (this.settings.seed || 0) + this.barCount
+                (this.settings.seed || 0) + this.barCount,
+                {
+                    useHeritage: this.settings.useHeritage,
+                    mood: this.settings.mood,
+                    activeAnchorId: fractalMusicEngine.config.activeAnchorId,
+                    strictIsolation,
+                }
             );
 
+            const geneticResult = heritageGenetics.apply(memorizedEvents, {
+                genre: this.settings.genre,
+                mood: this.settings.mood,
+                barCount: this.barCount,
+                barDuration: this.barDuration,
+                seed: this.settings.seed || 1,
+                tension: payload.tension,
+                currentChord,
+                nativeScale: fractalMusicEngine.config.activeAnchorScale,
+                activeAnchorId: fractalMusicEngine.config.activeAnchorId,
+                cloudAxioms: this.cloudAxiomPool,
+                useHeritage: this.settings.useHeritage,
+                isStrictAnchor: (this.settings.selectedCompositionIds || []).length > 0,
+                flags: this.geneticsFlags,
+            });
+
             const decoratedEvents = ShadowDrummer.decorate(
-                memorizedEvents,
+                geneticResult.events,
                 this.barCount,
                 payload.tension,
                 this.settings.genre,
@@ -399,7 +438,7 @@ const Scheduler = {
                     totalBars: totalBars,
                     actualBpm: Math.round(this.settings.bpm),
                     seed: this.settings.seed,
-                    beautyScore: payload.beautyScore,
+                    beautyScore: geneticResult.meta.applied ? geneticResult.meta.score : payload.beautyScore,
                     trackName: payload.trackName || 'Generative',
                     sectionName: payload.sectionName || 'Sequence',
                     tension: payload.tension
@@ -449,7 +488,15 @@ self.onmessage = (event: MessageEvent) => {
             case 'stop': Scheduler.stop(); break;
             case 'reset': Scheduler.reset(); break;
             case 'update_settings': Scheduler.updateSettings(data); break;
-            case 'update_cloud_axioms': Scheduler.updateCloudAxioms(data); break; 
+            case 'update_cloud_axioms': Scheduler.updateCloudAxioms(data); break;
+            case 'update_masterpieces':
+                Scheduler.masterpiecesPool = Array.isArray(data) ? data : [];
+                if (fractalMusicEngine) fractalMusicEngine.updateConfig({ masterpieces: Scheduler.masterpiecesPool });
+                break;
+            case 'update_genetics_flags':
+                Scheduler.geneticsFlags = { ...DEFAULT_GENETICS_FLAGS, ...(data || {}) };
+                if (fractalMusicEngine) fractalMusicEngine.updateConfig({ geneticsFlags: Scheduler.geneticsFlags });
+                break;
         }
     } catch (e) {
         self.postMessage({ type: 'error', error: String(e) });

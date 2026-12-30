@@ -1,5 +1,5 @@
 
-# DNA Rules: The Heritage Codex (v1.8 "Total Stabilization")
+# DNA Rules: The Heritage Codex (v 2.0.1. CC BY 4.0 "Total Stabilization")
 
 1.  **Dual Mode Operation**: The engine exclusively uses 'DNA Anchor' (manual selection) and 'Composer' (heritage-enabled free play) modes.
 2.  **Strict Channel Routing**: In Anchor mode, axioms must play exactly as recorded through their assigned channels: Bass, Melody, Accompaniment, Harmony, and Rhodes.

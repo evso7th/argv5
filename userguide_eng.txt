@@ -1,5 +1,5 @@
 
-AuraGroove v 1.8.CC BY 4.0 (Infinite Take Orchestra) – Complete User Guide
+AuraGroove v 2.0.1. CC BY 4.0 (Infinite Take Orchestra) – Complete User Guide
 Welcome to AuraGroove V3—an autonomous musical intelligence that simulates the dynamics of a live ensemble.
 
 1. Introduction: What is AuraGroove?
@@ -16,7 +16,7 @@ Sound in AuraGroove is synthesized in real time. Configure the System Mixer and 
 * Root Reggae: Riddim laws and swaying grooves.
 
 4. 100% Eternal Offline Autonomy (Masterforge Vault)
-As of v 1.8.CC BY 4.0, the application can function without internet for up to 30 days.
+As of v 2.0.1. CC BY 4.0, the application can function without internet for up to 30 days.
 * Press "Sync All" in the Vault menu. The system caches all audio atoms and application code (Code Warm-up).
 * Install as a PWA (Add to Home Screen) to prevent the browser from clearing your cache.
 * Instant startup (Non-blocking DNA) ensures the engine plays immediately without network delays.

@@ -1,6 +1,8 @@
 /**
- * @fileOverview Welcome Page v 1.8.CC BY 4.0 — "Golden Standard".
- * #ЗАЧЕМ: ПЛАН — Фиксация версии v 1.8.CC BY 4.0.
+ * @fileOverview Welcome Page v 2.0.1. CC BY 4.0 — "Golden Standard".
+ * #ЧТО: Обновлена отображаемая версия проекта и шапка файла с `v 1.8.CC BY 4.0` на `v 2.0.1. CC BY 4.0`.
+ * #ЗАЧЕМ: Единообразная фиксация новой версии проекта `v 2.0.1. CC BY 4.0` во всём интерфейсе.
+ * #ЭФФЕКТ: На стартовом экране отображается актуальный номер версии и лицензия.
  */
 'use client';
 
@@ -77,7 +79,7 @@ export default function Home() {
             <CardDescription className="text-sm leading-relaxed pt-2">
               <span className="text-white">{t('welcome_desc_main')}</span><br />
               <span className="text-primary font-bold bg-transparent">{t('welcome_desc_orchestra')}</span><br />
-              <span className="text-white opacity-60 text-[10px]">v 1.8.CC BY 4.0</span>
+              <span className="text-white opacity-60 text-[10px]">v 2.0.1. CC BY 4.0</span>
             </CardDescription>
           </div>
         </CardHeader>

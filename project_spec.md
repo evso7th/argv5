@@ -2,7 +2,7 @@
 
 > **Назначение документа:** единый актуальный источник правды об архитектуре, текущем состоянии, решённых проблемах и рабочих правилах проекта **AuraGroove V3**.  
 > **Дата фиксации:** 2026-12-30  
-> **Версия пакета:** `aura-groove-v3@17.17.0`
+> **Версия пакета:** `aura-groove-v3@2.0.1` (`v 2.0.1. CC BY 4.0`, лицензия `CC-BY-4.0`)
 
 ---
 
@@ -259,6 +259,33 @@
   1. `src/components/AuraGrooveRoute.tsx` (`V17.9`): обёртка прогресс-бара (`top-[71%]`, `-translate-y-1/2`, `h-[14px]`) оставляет базовую линию `1px` строго по центру, а поверх неё выводит бесшовный SVG-поток из 28 периодов синусоиды (период `14px`, цвет `hudColor`, обрезка по `progressPct%`, анимация работает при `optimisticIsPlaying` и ставится на паузу при остановке).
   2. `src/app/globals.css`: добавлены GPU-кейфреймы `@keyframes progress-wave-scroll` (`translate3d(-14px, 0, 0)`) и уважение к `prefers-reduced-motion`.
 
+### 6.11. Единое обновление версии проекта до `v 2.0.1. CC BY 4.0`
+- **Задача:** заменить номер версии проекта везде на `v 2.0.1. CC BY 4.0`.
+- **Решение (во все изменённые файлы кода добавлены/обновлены шапки-комментарии что/зачем/эффект):**
+  1. `package.json`: `"version": "2.0.1"` (валидный semver без пробелов и текста лицензии) + `"license": "CC-BY-4.0"`.
+  2. UI-компоненты и встроенная справка: `src/app/page.tsx` (`v 2.0.1. CC BY 4.0`), `src/components/AuraGrooveRoute.tsx` (`AuraGroove v 2.0.1. CC BY 4.0`), `src/app/hypercube-dashboard/page.tsx` (`Masterforge Root Terminal | v 2.0.1. CC BY 4.0`), `src/lib/info-docs.ts` (все упоминания в RU/EN руководствах, дисклеймерах и credits).
+  3. Документация и журналы: `src/SOCIAL_CONTRACT.md`, `src/SYSTEM_PROTOCOL.md`, `src/lib/project_history.md` (новая запись сверху с сохранением истории), `CODEBASE_SPECIFICATION.md`, `docs/DNA_RULES.md`, `docs/TECHNICAL_OVERVIEW.md`, `TECHNICAL_OVERVIEW.md`, `INFO_CENTER_EN.md`, `INFO_CENTER_RU.md`, `USER_MANUAL_EN.md`, `USER_MANUAL_RU.md`, `userguide_eng.txt`, `userguide_rus.txt`, `project_spec.md`.
+- **Не тронуто намеренно:** внутренние версии отдельных модулей в docblock (например `yamaha-chords-sampler.ts` V1.8), lock-файлы, зависимости и исторические записи прошлых релизов в `src/lib/project_history.md`.
+
+### 6.12. Снижение частоты синусоиды прогресс-бара в 3 раза и независимый аудит (`INDEPENDENT_AUDIT.md`)
+- **UI-правка синусоиды (`src/components/AuraGrooveRoute.tsx`, `src/app/globals.css`):**
+  - Период волны увеличен с `14px` до `42px` (частота снижена ровно в 3 раза), число бесшовных циклов `10` (`width=420px`), амплитуда сохранена (`y=7 ± 3.6px`), скорость дрейфа сохранена (`3.6s` на `42px` вместо `1.2s` на `14px`), `@keyframes progress-wave-scroll` обновлён на `translate3d(-42px, 0, 0)`.
+- **Независимая оценка (`INDEPENDENT_AUDIT.md`):**
+  - Выполнены независимая инженерная оценка (включая замеры `npx tsc --noEmit`: 846 ошибок под `ignoreBuildErrors: true`, `382` `any`, `firestore.rules`, невызываемый `saveDnaCache()`, неэффективный `maxEventsCap`, мёртвые дубликаты) и независимая оценка генетического скрещивания, мутаций и работы с Наследием.
+
+### 6.13. Декларативная музыкальная генетика с мгновенным откатом (без переделки 7 «мозгов»)
+- **Архитектура:** вся новая логика вынесена в 3 изолированных декларативных модуля; **ни один из 7 рабочих жанровых «мозгов» не изменён (0 строк правок)**.
+- **Новые файлы:**
+  1. `src/lib/genetics-config.ts`: единый манифест флагов (`enabled`, `crossover`, `diatonicMutations`, `beautyArbiter`, `masterpieceEvolution`, `strictHeritageIsolation`, с чтением из `localStorage` ключ `AuraGroove_GeneticsFlags`) и декларативные таблицы `GENETICS_PROFILES` для 7 жанров и 3 групп настроений (`light`/`neutral`/`dark`), включая жёсткий инвариант `blues: { accompaniment: 1, pianoAccompaniment: 1 }`.
+  2. `src/lib/heritage-genetics.ts`: чистый функциональный слой — строгий подбор совместимых родителей (`ignored !== true`, `genre`, `mood`, `vector.t`), два музыкальных кроссовера (`rhythm_contour`, `call_response`) с удержанием темы на `4–8` тактов, диатонические мутации по активному ладу и турнирный жанрово-ладовый арбитр красоты (`scoreMelodyCandidate`).
+  3. `src/lib/masterpiece-evolution.ts`: чистый адаптер наследования характера (`baseTempo` в рамках жанра без искажения `nativeBpm` донора, `tensionMap`) от лайкнутых `masterpieces` под отдельным флагом `masterpieceEvolution`.
+- **Минимальные точки подключения (с обязательными шапками-комментариями):**
+  1. `src/lib/genetic-memory-decorator.ts` (`V4.2`): учитывает `useHeritage`, `ignored !== true`, совместимые жанры и группу настроения.
+  2. `src/lib/fractal-music-engine.ts`: 5-строчный вызов `evolveSuiteDnaFromMasterpieces()` поверх `generateSuiteDNA()`.
+  3. `src/app/ambient.worker.ts` (`V9.4`): исключение `ignored === true` и детерминированный PRNG в `pickActiveAnchor()`, передача контекста в `GeneticMemoryDecorator`, декоратор `HeritageGeneticsEngine` поверх `evolve()`, команды `update_masterpieces` и `update_genetics_flags`.
+  4. `src/contexts/audio-engine-context.tsx`: подключён `saveDnaCache()` после загрузки `heritage_axioms` + `masterpieces` из Firestore и синхронизация `masterpieces` / `geneticsFlags` с воркером.
+- **Мгновенный откат:** при `enabled: false` (или `masterpieceEvolution: false` отдельно) возвращаются исходные данные 1-в-1 без единого изменения.
+
 ---
 
 ## 7. История изменений спецификации
@@ -270,3 +297,6 @@
 | 2026-12-30 | Устранена проблема частого стука одной бочкой без остальных инструментов (раздел 6.8): исправлено декодирование drum-аксиом в `cyber-blues-brain.ts`, добавлен анти-спам гард бочки и недостающие сэмплы в `drum-machine.ts`, изоляция менеджеров `try/catch` в `audio-engine-context.tsx` и защита от 25мс-очередей в `ambient.worker.ts`. |
 | 2026-12-30 | Устранены заикания и перегруз аккордами в Cafe's Blues (раздел 6.9): возвращена игра «одним пальцем» на обеих руках (`accompaniment` и `pianoAccompaniment`), убрано искусственное растяжение коротких нот (`+1.5с` / `+0.5с`), стабилизирован тембр лида на паузах, исправлен маппинг `organ_jimmy_smith`, `organ_prog` и `telecasterChords`. |
 | 2026-12-30 | Реализовано синусоидальное заполнение шкалы прогресса над тулбаром поверх неизменной линии `1px` (раздел 6.10). |
+| 2026-12-30 | Номер версии проекта обновлён везде на `v 2.0.1. CC BY 4.0`; в `package.json` установлен валидный semver `"2.0.1"` и `"license": "CC-BY-4.0"` (раздел 6.11). |
+| 2026-12-30 | Частота синусоиды прогресс-бара снижена в 3 раза (период `42px`, `3.6s`); добавлен файл независимого инженерного и генетического аудита `INDEPENDENT_AUDIT.md` (раздел 6.12). |
+| 2026-12-30 | Внедрена декларативная музыкальная генетика с мгновенным откатом (`genetics-config.ts`, `heritage-genetics.ts`, `masterpiece-evolution.ts`), исправлена изоляция `GeneticMemoryDecorator`, `ignored`-фильтр и PRNG в воркере, восстановлена запись `saveDnaCache()` — 0 строк правок в 7 жанровых «мозгах» (раздел 6.13). |

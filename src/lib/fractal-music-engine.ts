@@ -11,6 +11,8 @@
  *   - Добавлен страховочный мягкий тихий мелодический отклик только если мозг жанра
  *     вернул 0 нот при включённой партии; evolve() теперь возвращает именно this.lastEvents
  *     (ранее возвращался необработанный result.events, игнорируя фолбэк и фильтр плотности).
+ *   - Подключён изолированный адаптер `evolveSuiteDnaFromMasterpieces()` к уже существующему полю
+ *     `config.masterpieces` под флагом `geneticsFlags.masterpieceEvolution` (мгновенный откат).
  * #ЭФФЕКТ: В каждом жанре и настроении звучит мелодия и полный состав из 7 партий
  *          в стиле своего жанра/настроения, без пустых провалов и с сохранением мьютов UI.
  */
@@ -27,6 +29,8 @@ import { CyberBluesBrain } from './cyber-blues-brain';
 import { PsybientBrain } from './psybient-brain';
 import { generateSuiteDNA, createHarmonyAxiom, pickWeightedDeterministic, resolveSemanticTimbre, normalizeStr, TICKS_PER_BAR, TICK_TO_BEAT } from './music-theory';
 import { MelancholicMinorK } from './resonance-matrices';
+import { evolveSuiteDnaFromMasterpieces } from './masterpiece-evolution';
+import type { GeneticsFlags } from './genetics-config';
 
 function seededRandom(seed: number) {
   let state = seed;
@@ -75,6 +79,7 @@ interface EngineConfig {
   activeAnchorScale?: string | null;
   activeAnchorKey?: string | null;
   masterpieces?: any[];
+  geneticsFlags?: Partial<GeneticsFlags>;
   isImprovising?: boolean;
 }
 
@@ -156,7 +161,7 @@ export class FractalMusicEngine {
         this.lotterySchedule.set('sparkles', 0);
     }
 
-    this.suiteDNA = generateSuiteDNA(
+    const baseSuiteDNA = generateSuiteDNA(
         this.blueprint.structure.totalDuration.preferredBars,
         this.config.mood,
         this.config.seed,
@@ -171,6 +176,14 @@ export class FractalMusicEngine {
             bpmRange: this.blueprint.musical?.bpm?.range ?? null
         } : undefined
     );
+    this.suiteDNA = evolveSuiteDnaFromMasterpieces(baseSuiteDNA, {
+        genre: this.config.genre,
+        mood: this.config.mood,
+        seed: this.config.seed,
+        masterpieces: this.config.masterpieces,
+        hasHeritageBpm: Boolean(this.config.useHeritage && this.config.activeAnchorBpm),
+        flags: this.config.geneticsFlags,
+    });
 
     this.navigator = new BlueprintNavigator(this.blueprint, this.config.seed, this.config.genre, this.config.mood, this.config.introBars, this.suiteDNA.soloPlanMap);
 

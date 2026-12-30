@@ -6,9 +6,11 @@
  *   - Добавлен безопасный `safeTempo` (`20..300 BPM`, фолбэк `75`).
  *   - Каждый менеджер (`drums`, `bass`, `accompaniment`, `melody`, `harmony`, `piano`, `sparkles`, `sfx`)
  *     изолирован собственным `try/catch`.
+ *   - Подключена запись `saveDnaCache(rawAxioms, rawMasterpieces, Date.now())` после загрузки
+ *     из Firestore и передача `masterpieces` и `geneticsFlags` в воркер (`resolveGeneticsFlags()`).
  *   - Дефолтные лимиты голосов сохранены: `256` (ПК) / `64` (мобильные).
  * #ЭФФЕКТ: Ошибка в отдельном инструменте больше никогда не заглушает весь остальной ансамбль,
- *          а некорректный темп не вызывает частого наложения тактов.
+ *          а Наследие и лайки реально кэшируются офлайн и питают декларативную генетику.
  */
 'use client';
 
@@ -27,7 +29,8 @@ import { TelecasterGuitarSampler } from '@/lib/telecaster-guitar-sampler';
 import { DarkTelecasterSampler } from '@/lib/dark-telecaster-sampler';
 import { CS80GuitarSampler } from '@/lib/cs80-guitar-sampler';
 import { GUITAR_LOUDNESS_TRIM_DB } from '@/lib/guitar-loudness';
-import { loadDnaCache } from '@/lib/dna-cache';
+import { loadDnaCache, saveDnaCache } from '@/lib/dna-cache';
+import { resolveGeneticsFlags } from '@/lib/genetics-config';
 import { BroadcastEngine } from '@/lib/broadcast-engine';
 import { backgroundMediaService } from '@/lib/background-media-service';
 import { 
@@ -428,16 +431,27 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   const refreshCloudAxioms = useCallback(async () => {
     if (!db) return;
     try {
-      const axSnap = await getDocs(query(collection(db, 'heritage_axioms')));
+      const [axSnap, mpSnap] = await Promise.all([
+        getDocs(query(collection(db, 'heritage_axioms'))),
+        getDocs(query(collection(db, 'masterpieces'))).catch(() => null),
+      ]);
       const rawAxioms = axSnap.docs.map(d => ({ ...d.data(), id: d.id }));
+      const rawMasterpieces = mpSnap ? mpSnap.docs.map(d => ({ ...d.data(), id: d.id })) : [];
       if (rawAxioms.length > 0) {
           applyAxiomsToEngine(rawAxioms);
+          void saveDnaCache(rawAxioms, rawMasterpieces, Date.now());
       }
+      workerRef.current?.postMessage({ command: 'update_masterpieces', data: rawMasterpieces });
+      workerRef.current?.postMessage({ command: 'update_genetics_flags', data: resolveGeneticsFlags() });
     } catch (e) {}
   }, [db, applyAxiomsToEngine]);
 
   const loadDnaFromCache = useCallback(async (): Promise<boolean> => {
     const cache = await loadDnaCache();
+    workerRef.current?.postMessage({ command: 'update_genetics_flags', data: resolveGeneticsFlags() });
+    if (cache.masterpieces && cache.masterpieces.length > 0) {
+      workerRef.current?.postMessage({ command: 'update_masterpieces', data: cache.masterpieces });
+    }
     if (cache.axioms && cache.axioms.length > 0) {
       applyAxiomsToEngine(cache.axioms);
       return true;
