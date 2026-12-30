@@ -1,6 +1,16 @@
 /**
- * @fileOverview Trance Brain V39.5 — "Density Optimization".
- * #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности аккомпанемента для мобильных до 65%.
+ * @fileOverview Trance Brain V39.6 — "Full Ensemble All Moods".
+ * #ЗАЧЕМ: В не-dark настроениях trance не генерировались accompaniment, pianoAccompaniment,
+ *         harmony и почти не было ударных.
+ * #ЧТО:
+ *   - Снято ограничение `if (isDarkTrance)` на генерацию ударных, гитарной гармонии,
+ *     пиано-украшений и аккомпанемента.
+ *   - Характер всех партий дифференцирован по настроению: dark сохраняет прежний жёсткий
+ *     psy/dark-trance; calm/dreamy/contemplative получают мягкий воздушный грув, тёплое пиано
+ *     и сдержанную гармонию; joyful/enthusiastic/epic/anxious/melancholic — выразительный транс.
+ *   - Учтён флаг hints.sfx в renderAtmosphericEvents.
+ * #ЭФФЕКТ: Все 7 партий (бас, мелодия, аккомпанемент, пианист, гармония, SFX, ударные)
+ *          звучат в любом настроении жанра trance с сохранением его музыкального характера.
  */
 
 import type {
@@ -269,45 +279,59 @@ export class TranceBrain {
       events.push(...melodyEvents);
     }
 
-    if (isDarkTrance) {
-      // Настоящий трансовый драйв: 4x4 кик, offbeat-хэт, клэп/снейр и билдап-филлы
-      if (hints.drums) {
+    const isSoftMood = ['calm', 'dreamy', 'contemplative'].includes(this.mood);
+    const isBrightMood = ['joyful', 'enthusiastic', 'epic'].includes(this.mood);
+
+    // Ударные для всех настроений trance (разная плотность и динамика)
+    if (hints.drums) {
+      if (isDarkTrance) {
         events.push(...this.renderDarkTranceDrums(epoch, tension));
-      }
-
-      // Аккордовая рама под мелодией
-      if (hints.harmony) {
-        events.push(...this.renderDarkTranceHarmony(resChord, epoch, tension));
-        instrumentOverrides.harmony = 'guitarChords';
-      }
-
-      // Кристальное тёмное пианино-украшение (если не пришло из Наследия)
-      const hasPiano = accompEvents.some(e => e.type === 'pianoAccompaniment');
-      if (hints.pianoAccompaniment && !hasPiano) {
-        events.push(...this.renderDarkTrancePianoDecoration(resChord, epoch, tension));
-      }
-
-      // Быстрый низкий тембр для чётко слышимого унисона левой руки (без ватного пада 1.4 с)
-      if (hints.accompaniment) {
-        instrumentOverrides.accompaniment = tension >= 0.65 ? 'foorgan' : 'fosynth';
-        const leftHandEvents = generateLeftHandLayer({
-          genre: 'trance',
-          mood: this.mood,
-          epoch,
-          seed: this.seed,
-          tension,
-          chord: resChord,
-          bassEvents: finalBass,
-          rightHandEvents: accompEvents,
-          melodyNoteCount: melodyEvents.length,
-          target: 'accompaniment',
-          maxNotes: Math.max(8, Math.min(12, finalBass.length))
-        });
-        events.push(...leftHandEvents);
+      } else {
+        events.push(...this.renderMoodTranceDrums(epoch, tension, isSoftMood, isBrightMood));
       }
     }
 
-    events.push(...this.renderAtmosphericEvents(epoch, tension));
+    // Гитарные аккорды гармонии под мелодией для всех настроений
+    if (hints.harmony) {
+      events.push(...this.renderDarkTranceHarmony(resChord, epoch, isSoftMood ? Math.min(tension, 0.45) : tension));
+      instrumentOverrides.harmony = 'guitarChords';
+    }
+
+    // Пианист-украшение для всех настроений (если партия не пришла из Наследия)
+    const hasPiano = accompEvents.some(e => e.type === 'pianoAccompaniment');
+    if (hints.pianoAccompaniment && !hasPiano) {
+      if (isDarkTrance) {
+        events.push(...this.renderDarkTrancePianoDecoration(resChord, epoch, tension));
+      } else {
+        events.push(...this.renderMoodTrancePianoDecoration(resChord, epoch, tension, isSoftMood, isBrightMood));
+      }
+    }
+
+    // Аккомпанемент для всех настроений (левая рука / пульсирующий пад)
+    const hasAccomp = accompEvents.some(e => e.type === 'accompaniment');
+    if (hints.accompaniment && (isDarkTrance || !hasAccomp)) {
+      if (isDarkTrance) {
+        instrumentOverrides.accompaniment = tension >= 0.65 ? 'foorgan' : 'fosynth';
+      } else if (!instrumentOverrides.accompaniment) {
+        instrumentOverrides.accompaniment = isSoftMood ? 'synth_ambient_pad_lush' : (isBrightMood ? 'synth_pluck' : 'fosynth');
+      }
+      const leftHandEvents = generateLeftHandLayer({
+        genre: 'trance',
+        mood: this.mood,
+        epoch,
+        seed: this.seed,
+        tension,
+        chord: resChord,
+        bassEvents: finalBass,
+        rightHandEvents: accompEvents,
+        melodyNoteCount: melodyEvents.length,
+        target: 'accompaniment',
+        maxNotes: isSoftMood ? 4 : Math.max(8, Math.min(12, finalBass.length))
+      });
+      events.push(...leftHandEvents);
+    }
+
+    events.push(...this.renderAtmosphericEvents(epoch, tension, Boolean(hints.sfx)));
 
     return {
       events,
@@ -483,6 +507,66 @@ export class TranceBrain {
     });
   }
 
+  private renderMoodTranceDrums(epoch: number, tension: number, isSoftMood: boolean, isBrightMood: boolean): FractalEvent[] {
+    const events: FractalEvent[] = [];
+    const kickSlots = isSoftMood ? [0, 6] : [0, 3, 6, 9];
+    kickSlots.forEach(t => events.push({
+      type: 'drum_kick_soft' as any, note: 36, time: t * TICK_TO_BEAT, duration: 0.12,
+      weight: isSoftMood ? (t === 0 ? 0.76 : 0.62) : (t === 0 ? 1.08 : 0.98),
+      technique: 'hit' as Technique, dynamics: isSoftMood ? 'mf' as Dynamics : 'f' as Dynamics, phrasing: 'staccato' as Phrasing
+    }));
+
+    const hatSlots = isSoftMood ? [3, 9] : [1.5, 4.5, 7.5, 10.5];
+    hatSlots.forEach((t, i) => events.push({
+      type: 'drum_25693__walter_odington__hackney-hat-1' as any, note: 42, time: t * TICK_TO_BEAT, duration: 0.12,
+      weight: isSoftMood ? 0.28 : (0.42 + tension * 0.12),
+      technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'staccato' as Phrasing,
+      pan: i % 2 === 0 ? -0.22 : 0.22
+    }));
+
+    if (!isSoftMood || epoch % 2 === 1) {
+      const snareSlots = isSoftMood ? [9] : [3, 9];
+      snareSlots.forEach(t => events.push({
+        type: 'drum_snare' as any, note: 38, time: t * TICK_TO_BEAT, duration: 0.1,
+        weight: isSoftMood ? 0.42 : (isBrightMood ? 0.78 : 0.68),
+        technique: 'hit' as Technique, dynamics: isSoftMood ? 'p' as Dynamics : 'f' as Dynamics, phrasing: 'staccato' as Phrasing
+      }));
+    }
+
+    if (epoch % 8 === 0 && !isSoftMood) {
+      events.push({
+        type: 'drum_crash2' as any, note: 49, time: 0, duration: 1.2,
+        weight: 0.56, technique: 'hit' as Technique, dynamics: 'mf' as Dynamics, phrasing: 'legato' as Phrasing
+      });
+    }
+    return events;
+  }
+
+  private renderMoodTrancePianoDecoration(chord: GhostChord, epoch: number, tension: number, isSoftMood: boolean, isBrightMood: boolean): FractalEvent[] {
+    const root = chord.rootNote + 12;
+    const scale = isBrightMood
+      ? [0, 2, 4, 7, 9, 12]
+      : (chord.chordType === 'minor' ? [0, 2, 3, 5, 7, 10, 12] : [0, 2, 4, 7, 9, 12]);
+    const slots = isSoftMood ? [1.5, 7.5] : (tension >= 0.55 ? [1.5, 4.5, 7.5, 10.5] : [0, 4.5, 9]);
+    return slots.map((t, i) => {
+      const iv = scale[(epoch + i * 2) % scale.length];
+      let note = root + iv;
+      while (note < 60) note += 12;
+      while (note > 84) note -= 12;
+      return {
+        type: 'pianoAccompaniment',
+        note,
+        time: t * TICK_TO_BEAT,
+        duration: isSoftMood ? 1.4 : 0.85,
+        weight: isSoftMood ? 0.42 : clamp(0.48 + tension * 0.14, 0.44, 0.68),
+        technique: 'hit' as Technique,
+        dynamics: isSoftMood ? 'p' as Dynamics : 'mf' as Dynamics,
+        phrasing: 'legato' as Phrasing,
+        pan: i % 2 === 0 ? 0.28 : -0.28
+      };
+    });
+  }
+
   private renderHeritageBass(epoch: number, chord: GhostChord, tension: number, ensembleAnchor: number, mosaicBar: number): FractalEvent[] {
     let mutated = this.applyMutationLogic(this.currentBassAxiom, tension, this.seed + ensembleAnchor + 5);
     const localBarCount = this.phraseBarCount(mutated);
@@ -524,16 +608,16 @@ export class TranceBrain {
     }).filter(Boolean) as FractalEvent[];
   }
 
-  private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
+  private renderAtmosphericEvents(epoch: number, tension: number, enableSfx: boolean = true): FractalEvent[] {
       const events: FractalEvent[] = [];
-      if (this.rng.chance(40)) {
+      if (enableSfx && (epoch % 4 === 0 || this.rng.chance(40))) {
           events.push({
-              type: 'sfx' as any, note: 60, time: this.rng.next() * 3, duration: 4.0, weight: 0.9, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
+              type: 'sfx' as any, note: 60, time: this.rng.next() * 3, duration: 4.0, weight: 0.75, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
               params: { rules: { categories: [
-                  { name: 'laser', weight: 0.36 },
-                  { name: 'texture', weight: 0.26 },
-                  { name: 'glass', weight: 0.18 },
-                  { name: 'metal', weight: 0.17 },
+                  { name: 'laser', weight: 0.30 },
+                  { name: 'texture', weight: 0.32 },
+                  { name: 'glass', weight: 0.20 },
+                  { name: 'metal', weight: 0.15 },
                   { name: 'voice', weight: 0.03 }
               ] } }
           });

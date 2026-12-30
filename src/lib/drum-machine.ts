@@ -2,8 +2,17 @@ import type { FractalEvent, InstrumentType } from "@/types/fractal";
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Drum Machine V7.9 — "Gain Normalization Standard".
- * #ЗАЧЕМ: Устранение цифрового запирания микса через снижение преампа.
+ * @fileOverview Drum Machine V8.0 — "Anti-Machine-Gun Kick Guard & Core Kit Sync".
+ * #ЗАЧЕМ: Защита от частого пулемётного стука бочкой (дубликаты ударов/сбои темпа/повреждённые
+ *         аксиомы) и нехватки сэмплов в минимальной загрузке BLUES_KIT_CORE.
+ * #ЧТО:
+ *   - Добавлены `25678__walter_odington__avalanche-hat` и `drum_deep_tech_kick` в `BLUES_KIT_CORE`.
+ *   - Фолбэк для неизвестного kick изменён с громкого `drum_foundry_quality` на мягкий `kick_soft`
+ *     (если загружен).
+ *   - В `schedule()` добавлена защита темпа (`20..300 BPM`), дедупликация ударов бочки ближе
+ *     `0.10s` и лимит `<= 8` бочек на такт.
+ * #ЭФФЕКТ: Невозможен пулемётный наложенный стук бочкой, а в foundry не пропадают хэты и кики.
+ *          Квота голосов (`64` ПК / `32` мобильные) и общий кэш буферов сохранены.
  */
 
 const DRUM_SAMPLES: Record<string, string> = {
@@ -121,7 +130,7 @@ const BLUES_KIT_CORE = [
     'cymbal_bell1', 'cymbal_bell2', 'cowbell',
     'drum_foundry_pd_27', 'drum_foundry_standard', 'drum_foundry_quality',
     'drum_kick_reverb', 'drum_kick_pd20', 'drum_kick_pd23', 'drum_kick_quality',
-    'kick_soft', 'open_hh_top2', '25687__walter_odington__blip-hat', '25688__walter_odington__brushed-bell-hat',
+    'kick_soft', 'drum_deep_tech_kick', 'open_hh_top2', '25678__walter_odington__avalanche-hat', '25687__walter_odington__blip-hat', '25688__walter_odington__brushed-bell-hat',
     'brush1', 'brush2', 'lowtom_soft', 'midtom_soft', 'hightom_soft'
 ];
 
@@ -315,7 +324,12 @@ export class DrumMachine {
 
     schedule(score: FractalEvent[], barStartTime: number, tempo: number) {
         if (!this.sampler || !this.isInitialized) return;
-        const beatDuration = 60 / tempo;
+        const safeTempo = isFinite(tempo) && tempo > 0 ? Math.max(20, Math.min(300, tempo)) : 75;
+        const beatDuration = 60 / safeTempo;
+        const scheduledKickTimes: number[] = [];
+        const MAX_KICKS_PER_BAR = 8;
+        const MIN_KICK_GAP_SEC = 0.10;
+
         for (const event of score) {
             const eventType = Array.isArray(event.type) ? event.type[0] : event.type;
             if (typeof eventType !== 'string') continue;
@@ -337,7 +351,9 @@ export class DrumMachine {
 
             if (!this.sampler.buffers.has(sampleName)) sampleName = sampleName.replace('drum_', '');
             if (!this.sampler.buffers.has(sampleName)) {
-                if (sampleName.includes('kick')) sampleName = 'drum_foundry_quality';
+                if (sampleName.includes('kick')) {
+                    sampleName = this.sampler.buffers.has('kick_soft') ? 'kick_soft' : 'drum_foundry_quality';
+                }
                 else if (sampleName.includes('snare')) sampleName = 'drum_snare';
                 else if (sampleName.includes('hat')) sampleName = 'drum_25693__walter_odington__hackney-hat-1';
                 else continue;
@@ -345,6 +361,12 @@ export class DrumMachine {
             
             const absoluteTime = barStartTime + (event.time * beatDuration);
             if (!isFinite(absoluteTime)) continue;
+
+            if (sampleName.toLowerCase().includes('kick')) {
+                if (scheduledKickTimes.length >= MAX_KICKS_PER_BAR) continue;
+                if (scheduledKickTimes.some(t => Math.abs(t - absoluteTime) < MIN_KICK_GAP_SEC)) continue;
+                scheduledKickTimes.push(absoluteTime);
+            }
             
             let velocity = event.weight;
             const isFill = event.params?.isFill === true;

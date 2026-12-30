@@ -1,6 +1,14 @@
 /**
- * @fileOverview Audio Engine Context V105.2 — "AGME Activation".
- * #ЗАЧЕМ: ПЛАН №17.25. Активация мобильной фабрики и усиленный Lookahead.
+ * @fileOverview Audio Engine Context V105.3 — "Fault-Isolated Scheduling & Safe Tempo".
+ * #ЗАЧЕМ: В `scheduleEvents()` барабаны планировались первыми без `try/catch` вокруг остальных
+ *         менеджеров — сбой в любом из следующих слоёв оставлял слышной только бочку/барабаны.
+ * #ЧТО:
+ *   - Добавлен безопасный `safeTempo` (`20..300 BPM`, фолбэк `75`).
+ *   - Каждый менеджер (`drums`, `bass`, `accompaniment`, `melody`, `harmony`, `piano`, `sparkles`, `sfx`)
+ *     изолирован собственным `try/catch`.
+ *   - Дефолтные лимиты голосов сохранены: `256` (ПК) / `64` (мобильные).
+ * #ЭФФЕКТ: Ошибка в отдельном инструменте больше никогда не заглушает весь остальной ансамбль,
+ *          а некорректный темп не вызывает частого наложения тактов.
  */
 'use client';
 
@@ -325,8 +333,9 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     if (!Array.isArray(events) || !masterGainNodeRef.current || !audioContextRef.current) return;
     
     const ctx = audioContextRef.current;
+    const safeTempo = isFinite(tempo) && tempo > 0 ? Math.max(20, Math.min(300, tempo)) : 75;
     const targetMasterGain = calibrationGainsRef.current.master;
-    const barDuration = (60 / tempo) * 4;
+    const barDuration = (60 / safeTempo) * 4;
 
     if (barCount === 0) {
         masterGainNodeRef.current.gain.cancelScheduledValues(barStartTime);
@@ -343,7 +352,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         const event = events[i];
         const et = Array.isArray(event.type) ? event.type[0] : event.type;
         if (String(et).toLowerCase().includes('kick')) {
-            const beatDuration = 60 / tempo;
+            const beatDuration = 60 / safeTempo;
             kickHitTimes.push(barStartTime + (event.time * beatDuration));
         }
     }
@@ -365,23 +374,40 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
     }
 
     const isFoundry = settingsRef.current?.genre === 'foundry';
-    if (isFoundry && foundryDrumMachineRef.current) foundryDrumMachineRef.current.schedule(events, barStartTime, tempo);
-    else if (drumMachineRef.current) drumMachineRef.current.schedule(events, barStartTime, tempo);
-    
-    if (bassManagerV2Ref.current) bassManagerV2Ref.current.schedule(events, barStartTime, tempo, instrumentHints?.bass, barCount);
-    if (accompanimentManagerV2Ref.current) accompanimentManagerV2Ref.current.schedule(events, barStartTime, tempo, barCount, instrumentHints?.accompaniment);
-    if (melodyManagerV2Ref.current) melodyManagerV2Ref.current.schedule(events, barStartTime, tempo, instrumentHints?.melody, barCount);
-    if (harmonyManagerRef.current) harmonyManagerRef.current.schedule(events, barStartTime, tempo, instrumentHints?.harmony as any, barCount);
-    if (pianoAccompanimentManagerRef.current) { 
-        pianoAccompanimentManagerRef.current.setInstrumentType(instrumentHints?.pianoAccompaniment === 'piano' ? 'acoustic' : 'rhodes'); 
-        pianoAccompanimentManagerRef.current.schedule(events, barStartTime, tempo, barCount); 
-    }
-    if (sparklePlayerRef.current) {
-        for (let i = 0; i < events.length; i++) {
-            if (events[i].type === 'sparkles') sparklePlayerRef.current.playRandomSparkle(barStartTime + (events[i].time * (60/tempo))); 
+    try {
+        if (isFoundry && foundryDrumMachineRef.current) foundryDrumMachineRef.current.schedule(events, barStartTime, safeTempo);
+        else if (drumMachineRef.current) drumMachineRef.current.schedule(events, barStartTime, safeTempo);
+    } catch (e) { console.error('[AudioEngine] drums schedule failed:', e); }
+
+    try { if (bassManagerV2Ref.current) bassManagerV2Ref.current.schedule(events, barStartTime, safeTempo, instrumentHints?.bass, barCount); }
+    catch (e) { console.error('[AudioEngine] bass schedule failed:', e); }
+
+    try { if (accompanimentManagerV2Ref.current) accompanimentManagerV2Ref.current.schedule(events, barStartTime, safeTempo, barCount, instrumentHints?.accompaniment); }
+    catch (e) { console.error('[AudioEngine] accompaniment schedule failed:', e); }
+
+    try { if (melodyManagerV2Ref.current) melodyManagerV2Ref.current.schedule(events, barStartTime, safeTempo, instrumentHints?.melody, barCount); }
+    catch (e) { console.error('[AudioEngine] melody schedule failed:', e); }
+
+    try { if (harmonyManagerRef.current) harmonyManagerRef.current.schedule(events, barStartTime, safeTempo, instrumentHints?.harmony as any, barCount); }
+    catch (e) { console.error('[AudioEngine] harmony schedule failed:', e); }
+
+    try {
+        if (pianoAccompanimentManagerRef.current) { 
+            pianoAccompanimentManagerRef.current.setInstrumentType(instrumentHints?.pianoAccompaniment === 'piano' ? 'acoustic' : 'rhodes'); 
+            pianoAccompanimentManagerRef.current.schedule(events, barStartTime, safeTempo, barCount); 
         }
-    }
-    if (sfxSynthManagerRef.current) sfxSynthManagerRef.current.trigger(events, barStartTime, tempo);
+    } catch (e) { console.error('[AudioEngine] piano schedule failed:', e); }
+
+    try {
+        if (sparklePlayerRef.current) {
+            for (let i = 0; i < events.length; i++) {
+                if (events[i].type === 'sparkles') sparklePlayerRef.current.playRandomSparkle(barStartTime + (events[i].time * (60 / safeTempo))); 
+            }
+        }
+    } catch (e) { console.error('[AudioEngine] sparkles schedule failed:', e); }
+
+    try { if (sfxSynthManagerRef.current) sfxSynthManagerRef.current.trigger(events, barStartTime, safeTempo); }
+    catch (e) { console.error('[AudioEngine] sfx schedule failed:', e); }
   }, []);
 
   const applyAxiomsToEngine = useCallback((rawAxioms: any[]) => {

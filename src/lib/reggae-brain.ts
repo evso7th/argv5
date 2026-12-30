@@ -1,6 +1,8 @@
 /**
- * @fileOverview Reggae Brain V42.6 — "Density Optimization".
- * #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности аккомпанемента для мобильных до 65%.
+ * @fileOverview Reggae Brain V42.7 — "Living Melody Protocol".
+ * #ЗАЧЕМ: В спокойных настроениях условие `tension < 0.14` могло надолго выключать мелодию.
+ * #ЧТО: Убрано постоянное условие `tension < 0.14` при уходе солиста в паузу (оставлено редкое дыхание 8%).
+ * #ЭФФЕКТ: Мелодия стабильно звучит во всех настроениях reggae, включая calm и dreamy.
  */
 
 import type {
@@ -225,7 +227,7 @@ export class ReggaeBrain {
 
         const isSoloistFree = epoch >= this.soloistBusyUntilBar;
         if (isSoloistFree && this.soloistRestingUntilBar <= epoch) {
-            if (this.random.next() < 0.08 || tension < 0.14) this.soloistRestingUntilBar = epoch + 1;
+            if (this.random.next() < 0.08) this.soloistRestingUntilBar = epoch + 1;
         }
         const isSoloistResting = epoch < this.soloistRestingUntilBar;
 

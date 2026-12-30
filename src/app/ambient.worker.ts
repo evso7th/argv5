@@ -1,7 +1,10 @@
 /**
- * @file AuraGroove Music Worker V9.2 — "Wakeup Resilience Edition".
- * #ЗАЧЕМ: Исправление зависания на втором треке.
- * #ЧТО: Мгновенное прерывание паузы обслуживания при получении новых настроек от UI.
+ * @file AuraGroove Music Worker V9.3 — "No Catch-up Burst Edition".
+ * #ЗАЧЕМ: При задержке вкладки/потока на 1–2 такта планировщик возвращал `25ms` и
+ *         «выстреливал» несколько тактов подряд, наслаивая удары бочки.
+ * #ЧТО: Если до следующего такта осталось меньше `stepMs * 0.25`, расписание мягко
+ *       перепривязывается к `now + stepMs` вместо очереди с шагом 25мс.
+ * #ЭФФЕКТ: После любых пауз/фризов воспроизведение продолжается ровно, без пулемётных очередей тактов.
  */
 import type { WorkerSettings, Mood, Genre, InstrumentPart } from '@/types/music';
 import { FractalMusicEngine } from '@/lib/fractal-music-engine';
@@ -414,13 +417,14 @@ const Scheduler = {
             this.barCount++;
             const stepMs = this.barDuration * 1000;
             const now = this.nowMs();
-            if (this.nextTickAtMs === 0 || now - this.nextTickAtMs > stepMs * 2) {
-                // Re-anchor cleanly if tab slept or we just started
+            const candidateNext = this.nextTickAtMs + stepMs;
+            if (this.nextTickAtMs === 0 || candidateNext - now < stepMs * 0.25 || now - this.nextTickAtMs > stepMs * 2) {
+                // Мягко перепривязываемся, чтобы после задержек не было пулемётных очередей по 25мс
                 this.nextTickAtMs = now + stepMs;
             } else {
-                this.nextTickAtMs += stepMs;
+                this.nextTickAtMs = candidateNext;
             }
-            return Math.max(25, Math.round(this.nextTickAtMs - now));
+            return Math.max(100, Math.round(this.nextTickAtMs - now));
 
         } catch (e) {
             console.error('[Worker Critical] tick failure:', e);

@@ -1,6 +1,12 @@
 /**
- * @fileOverview Blues Brain V89.6 — "Density Optimization".
- * #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности аккомпанемента для мобильных до 65%.
+ * @fileOverview Blues Brain V89.7 — "Full Ensemble & Living Melody".
+ * #ЗАЧЕМ: В спокойном настроении (calm) условие `tension < 0.1` отправляло солиста в паузу
+ *         почти на весь трек (3/24 тактов с мелодией), а SFX в блюзе не генерировались вообще.
+ * #ЧТО:
+ *   - Убрана постоянная пауза солиста при `tension < 0.1` (оставлено редкое естественное дыхание 8%).
+ *   - Добавлена деликатная генерация SFX при `hints.sfx` (мягкие texture/glass/room-акценты).
+ *   - Повышена стабильность присутствия гитарной гармонии на сменах аккордов и фраз.
+ * #ЭФФЕКТ: В блюзе всех настроений постоянно звучит мелодия и работают все 7 партий, включая SFX.
  */
 
 import {
@@ -377,7 +383,7 @@ export class BluesBrain {
 
     const isSoloistFree = epoch >= this.soloistBusyUntilBar;
     if (isSoloistFree && this.soloistRestingUntilBar <= epoch) {
-        if (this.random.next() < 0.08 || tension < 0.1) this.soloistRestingUntilBar = epoch + 1; 
+        if (this.random.next() < 0.08) this.soloistRestingUntilBar = epoch + 1;
     }
     const isSoloistResting = epoch < this.soloistRestingUntilBar;
 
@@ -600,6 +606,28 @@ export class BluesBrain {
                 usedTargetLayers.add('harmony');
             }
         }
+    }
+
+    if (hints.sfx && (epoch % 4 === 0 || this.random.next() < 0.25)) {
+        events.push({
+            type: 'sfx' as any,
+            note: 60,
+            time: this.random.next() * 3.0,
+            duration: 3.2,
+            weight: 0.48,
+            technique: 'hit' as Technique,
+            dynamics: 'p' as Dynamics,
+            phrasing: 'legato' as Phrasing,
+            params: {
+                rules: {
+                    categories: [
+                        { name: 'texture', weight: 0.55 },
+                        { name: 'glass', weight: 0.30 },
+                        { name: 'metal', weight: 0.15 }
+                    ]
+                }
+            }
+        });
     }
 
     const finalEvents = (classicProfile && isStopTime) ? applyStopTimeGate(events, 2.85) : events;

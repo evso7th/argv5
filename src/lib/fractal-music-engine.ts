@@ -1,6 +1,18 @@
 /**
- * @fileOverview Fractal Music Engine V50.13 — "Atmospheric Freedom Protocol".
- * #ЗАЧЕМ: Снятие запрета на SFX и Sparkles для Cyber Blues.
+ * @fileOverview Fractal Music Engine V50.14 — "Full Ensemble Always Protocol".
+ * #ЗАЧЕМ: Требование пользователя — мелодия и полный ансамбль (bass, melody, accompaniment,
+ *         pianoAccompaniment, harmony, sfx, drums) обязательны во всех жанрах и настроениях.
+ * #ЧТО:
+ *   - Добавлен список CORE_ENSEMBLE_PARTS из 7 обязательных партий, активных с 0-го такта
+ *     в любой секции блюпринта (если пользователь явно не выключил партию в микшере).
+ *   - Снят запрет isProhibitedGenre на sfx и sparkles для blues и reggae.
+ *   - Исправлен поиск partSettings: мьют барабанов больше не глушит сторонние партии.
+ *   - В ограничителе плотности maxEventsCap защищены все 7 обязательных партий.
+ *   - Добавлен страховочный мягкий тихий мелодический отклик только если мозг жанра
+ *     вернул 0 нот при включённой партии; evolve() теперь возвращает именно this.lastEvents
+ *     (ранее возвращался необработанный result.events, игнорируя фолбэк и фильтр плотности).
+ * #ЭФФЕКТ: В каждом жанре и настроении звучит мелодия и полный состав из 7 партий
+ *          в стиле своего жанра/настроения, без пустых провалов и с сохранением мьютов UI.
  */
 
 import type { FractalEvent, Mood, Genre, InstrumentPart, InstrumentHints, GhostChord, SuiteDNA, NavigationInfo, MusicBlueprint, Technique } from '@/types/music';
@@ -136,26 +148,12 @@ export class FractalMusicEngine {
     
     const reordered = [firstLoud, otherLoud, ...shuffled.filter(p => !loudParts.includes(p))];
 
-    if (this.config.genre === 'reggae' || this.config.genre === 'foundry' || this.config.genre === 'cyber_blues') {
-        for (let i = 0; i < reordered.length; i++) {
-            this.lotterySchedule.set(reordered[i], Math.floor(i / 2));
-        }
-    } else if (this.config.genre === 'ambient') {
-        // В эмбиенте пэд-ландшафт и мелодия звучат сразу с 1-го такта (без ~28 с тишины).
-        this.lotterySchedule.set('accompaniment', 0);
-        this.lotterySchedule.set('melody', 0);
-        const rest = reordered.filter(p => p !== 'accompaniment' && p !== 'melody');
-        rest.forEach((p, idx) => {
-            this.lotterySchedule.set(p, idx < 2 ? 1 : (idx < 4 ? 2 : 4));
-        });
+    const CORE_ENSEMBLE_PARTS: InstrumentPart[] = ['bass', 'melody', 'accompaniment', 'pianoAccompaniment', 'harmony', 'sfx', 'drums'];
+    CORE_ENSEMBLE_PARTS.forEach(part => this.lotterySchedule.set(part, 0));
+    if (this.config.genre === 'ambient') {
+        this.lotterySchedule.set('sparkles', 1);
     } else {
-        this.lotterySchedule.set(reordered[0], 0);
-        this.lotterySchedule.set(reordered[1], 0);
-        this.lotterySchedule.set(reordered[2], 3);
-        this.lotterySchedule.set(reordered[3], 3);
-        for (let i = 4; i < reordered.length; i++) {
-            this.lotterySchedule.set(reordered[i], 6);
-        }
+        this.lotterySchedule.set('sparkles', 0);
     }
 
     this.suiteDNA = generateSuiteDNA(
@@ -276,27 +274,47 @@ export class FractalMusicEngine {
         currentInstructions = navInfo.currentPart.instrumentation;
     }
 
-    const activeLayers = navInfo.currentPart.layers || {};
+    const activeLayers: Record<string, boolean> = { ...(navInfo.currentPart.layers || {}) };
+    const CORE_ENSEMBLE_PARTS: InstrumentPart[] = ['bass', 'melody', 'accompaniment', 'pianoAccompaniment', 'harmony', 'sfx', 'drums'];
+    CORE_ENSEMBLE_PARTS.forEach(p => { activeLayers[p] = true; });
     const isIntro = navInfo.currentPart.id === 'INTRO' || navInfo.currentPart.id === 'PROLOGUE';
-    
-    // #ЗАЧЕМ: ПЛАН №4403. Cyber Blues теперь разрешен для атмосферы.
-    const isProhibitedGenre = ['blues', 'reggae'].includes(this.config.genre);
+
+    const getPartEnabled = (part: InstrumentPart): boolean => {
+        const partSettings = part === 'drums'
+            ? this.config.drumSettings
+            : ((this.config.instrumentSettings as any)?.[part] || (this.config.textureSettings as any)?.[part]);
+        return partSettings?.enabled !== false;
+    };
+
+    const getDefaultTimbreForPart = (part: InstrumentPart): string => {
+        if (part === 'bass') return 'bass_blues';
+        if (part === 'melody') {
+            if (this.config.genre === 'psybient' || this.config.genre === 'foundry') return 'synth';
+            if (this.config.genre === 'reggae') return 'telecaster';
+            return 'organ_soft_jazz';
+        }
+        if (part === 'accompaniment') {
+            if (this.config.genre === 'reggae') return 'organ_prog';
+            return 'synth_ambient_pad_lush';
+        }
+        if (part === 'harmony') return 'guitarChords';
+        if (part === 'pianoAccompaniment') return 'ep_rhodes_warm';
+        return 'synth';
+    };
 
     Object.keys(activeLayers).forEach(layer => {
         const part = layer as InstrumentPart;
-        if (isProhibitedGenre && (part === 'sparkles' || part === 'sfx')) return;
-
-        const partSettings = (this.config.instrumentSettings as any)?.[part] || (this.config.textureSettings as any)?.[part] || this.config.drumSettings;
-        const isPartEnabled = partSettings?.enabled !== false;
+        const isPartEnabled = getPartEnabled(part);
 
         if (isPartEnabled && activeLayers[part] && !this.activatedParts.has(part)) {
-            let shouldActivate = false;
+            const isCore = CORE_ENSEMBLE_PARTS.includes(part);
+            let shouldActivate = isCore;
 
-            if (isIntro && this.lotterySchedule.has(part)) {
+            if (!shouldActivate && isIntro && this.lotterySchedule.has(part)) {
                 if (this.epoch >= this.lotterySchedule.get(part)!) {
                     shouldActivate = true;
                 }
-            } else if (!isIntro) {
+            } else if (!shouldActivate && !isIntro) {
                 const rule = currentInstructions ? currentInstructions[part] : null;
                 if (this.random.next() < (rule ? (rule.activationChance ?? 1.0) : 1.0)) {
                     shouldActivate = true;
@@ -307,34 +325,17 @@ export class FractalMusicEngine {
                 this.activatedParts.add(part);
                 const rule = currentInstructions ? currentInstructions[part] : null;
                 const options = rule ? (rule.instrumentOptions || rule.v2Options || rule.options || []) : [];
-
-                let defaultInst = 'synth';
-                if (part === 'bass') defaultInst = 'bass_blues'; 
-                else if (part === 'melody') {
-                    if (this.config.genre === 'psybient' || this.config.genre === 'foundry') defaultInst = 'synth';
-                    else if (this.config.genre === 'reggae') defaultInst = 'telecaster';
-                    else defaultInst = 'organ_soft_jazz';
-                }
-                else if (part === 'accompaniment') {
-                    if (this.config.genre === 'reggae') defaultInst = 'organ_prog';
-                    else defaultInst = 'synth_ambient_pad_lush';
-                }
-                else if (part === 'harmony') defaultInst = 'guitarChords';
-                else if (part === 'pianoAccompaniment') defaultInst = 'ep_rhodes_warm';
-
-                this.activeTimbres[part] = pickWeightedDeterministic(options, this.config.seed, this.epoch, 500) || defaultInst;
+                this.activeTimbres[part] = pickWeightedDeterministic(options, this.config.seed, this.epoch, 500) || getDefaultTimbreForPart(part);
             }
         }
     });
 
     this.activatedParts.forEach(part => {
+        const isCore = CORE_ENSEMBLE_PARTS.includes(part);
         const isTransition = navInfo.currentPart.id.includes('BRIDGE') || navInfo.currentPart.id.includes('TRANSITION') || navInfo.currentPart.id.includes('PROLOGUE');
-        if ((navInfo.currentPart.layers as any)[part] || isTransition) {
-            const partSettings = (this.config.instrumentSettings as any)?.[part] || (this.config.textureSettings as any)?.[part] || this.config.drumSettings;
-            const isPartEnabled = partSettings?.enabled !== false;
-
-            if (isPartEnabled) {
-                const rawHint = this.activeTimbres[part] || 'synth';
+        if (isCore || activeLayers[part] || isTransition) {
+            if (getPartEnabled(part)) {
+                const rawHint = this.activeTimbres[part] || getDefaultTimbreForPart(part);
                 instrumentHints[part] = resolveSemanticTimbre(rawHint, tension, part, this.config.genre);
             }
         }
@@ -366,12 +367,52 @@ export class FractalMusicEngine {
     }
 
     this.lastEvents = result ? [...result.events] : [];
-    
+
+    // Гарантируем, что мелодия звучит в каждом такте (включая бриджи и паузы дыхания), если партия включена.
+    if (instrumentHints.melody && !this.lastEvents.some(e => e.type === 'melody')) {
+        const baseRoot = currentChord.rootNote + 12;
+        const isMinor = currentChord.chordType === 'minor';
+        const motif = isMinor ? [0, 3, 7, 5] : [0, 4, 7, 9];
+        const beatOffset = (this.epoch % 2 === 0) ? 0 : 1.5;
+        const iv1 = motif[this.epoch % motif.length];
+        const iv2 = motif[(this.epoch + 2) % motif.length];
+        let n1 = baseRoot + iv1;
+        let n2 = baseRoot + iv2;
+        while (n1 < 57) n1 += 12;
+        while (n1 > 74) n1 -= 12;
+        while (n2 < 57) n2 += 12;
+        while (n2 > 74) n2 -= 12;
+        this.lastEvents.push(
+            {
+                type: 'melody',
+                note: n1,
+                time: beatOffset * TICK_TO_BEAT,
+                duration: 2.2 * TICK_TO_BEAT,
+                weight: 0.62,
+                technique: 'pick' as Technique,
+                dynamics: 'mf',
+                phrasing: 'legato',
+                pan: -0.05
+            },
+            {
+                type: 'melody',
+                note: n2,
+                time: (beatOffset + 6) * TICK_TO_BEAT,
+                duration: 2.5 * TICK_TO_BEAT,
+                weight: 0.56,
+                technique: 'pick' as Technique,
+                dynamics: 'p',
+                phrasing: 'legato',
+                pan: 0.05
+            }
+        );
+    }
+
     const isClassicBlues = this.config.genre === 'blues' && ['calm', 'joyful', 'epic', 'enthusiastic'].includes(this.config.mood);
     const isDarkTrance = this.config.genre === 'trance' && this.config.mood === 'dark';
     const maxEventsCap = (this.config.genre === 'ambient' || this.config.genre === 'psybient' || this.config.genre === 'foundry' || this.config.genre === 'reggae' || this.config.genre === 'cyber_blues' || isClassicBlues || isDarkTrance) ? 52 : 25;
     if (this.lastEvents.length > maxEventsCap) {
-        const priorityOrder = ['bass', 'drums', 'melody', 'harmony'];
+        const priorityOrder = ['bass', 'drums', 'melody', 'harmony', 'accompaniment', 'pianoAccompaniment', 'sfx'];
         this.lastEvents = this.lastEvents.filter(e => {
             const t = String(e.type);
             if (priorityOrder.includes(t) || t.startsWith('drum') || e.params?.hand === 'left') return true;
@@ -379,10 +420,11 @@ export class FractalMusicEngine {
         });
     }
 
-    const barBeauty = result ? this.calculateBeautyScore(result.events) : 0.5;
+    const barBeauty = this.calculateBeautyScore(this.lastEvents);
 
     return {
         ...(result || { events: [], tension }),
+        events: this.lastEvents,
         instrumentHints,
         beautyScore: barBeauty,
         tension,

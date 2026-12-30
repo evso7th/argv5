@@ -1,8 +1,18 @@
 /**
-@fileOverview Cyber Blues Brain V1.3 — "Garage Giant Final".
-#ЗАЧЕМ: Финальная трансформация Cyber Blues в тяжелый рок-блюз (Black Sabbath style).
-#ЧТО: Исправление опечаток, внедрение монолитного унисона и принудительное использование Foundry пресетов.
-*/
+ * @fileOverview Cyber Blues Brain V1.5 — "Anti-Kick-Loop Drum Sovereignty Fix".
+ * #ЗАЧЕМ: На отдельных треках Наследия начинался частый пулемётный стук одной бочкой:
+ *         компактные фразы [tick, dur, deg, tech] со значениями deg < 24 принудительно
+ *         превращались в `note: 36` (`drum_kick_reso`), превращая весь барабанный рисунок в бочку.
+ * #ЧТО:
+ *   - Исправлено декодирование `currentDrumAxioms`: значения `< 24` больше не заменяются на `36`
+ *     (невалидные non-MIDI drum-аксиомы отбрасываются в пользу полноценной кухни).
+ *   - В `renderHybridDrums`: отсутствующий `note/midi/deg` больше не падает в бочку `36`;
+ *     добавлена дедупликация бочки (`>= 0.15` доли) и защита от «пулемёта» (`>= 5` бочек без
+ *     других барабанов или `> 8` бочек за такт сбрасываются к чистому фолбэк-груву).
+ *   - Сохранена живая мелодия и регулярный SFX (`epoch % 4 === 0`).
+ * #ЭФФЕКТ: Исчезает частый стук одной бочкой на треках Наследия; всегда звучит сбалансированная
+ *          ударная установка вместе с полным ансамблем.
+ */
 import {
   FractalEvent,
   GhostChord,
@@ -326,12 +336,15 @@ export class CyberBluesBrain {
                 const decoded: any[] = [];
                 for (let i = 0; i < raw.length; i += 4) {
                   const val = raw[i + 2];
-                  decoded.push({ t: raw[i], d: raw[i + 1], note: val >= 24 ? val : 36, v: 0.92 });
+                  // Не подменяем не-MIDI значения (< 24) на бочку 36 (иначе весь рисунок превращается в стук бочки).
+                  if (typeof val === 'number' && isFinite(val) && val >= 24 && val <= 90) {
+                    decoded.push({ t: raw[i], d: raw[i + 1], note: val, v: 0.92 });
+                  }
                 }
                 return { phrase: decoded, role: ax.role };
               }
               return { phrase: decompressCompactPhrase(raw), role: ax.role };
-            });
+            }).filter(ax => Array.isArray(ax.phrase) && ax.phrase.length > 0);
             const baseBars = selected.bars || 4;
             this.currentAxiomMaxTick = baseBars * TICKS_PER_BAR;
             this.currentAxiom = rawPhrase;
@@ -394,7 +407,7 @@ export class CyberBluesBrain {
 
     const isSoloistFree = epoch >= this.soloistBusyUntilBar;
     if (isSoloistFree && this.soloistRestUntilBar <= epoch) {
-      if (this.random.next() < 0.08 || tension < 0.1) this.soloistRestUntilBar = epoch + 1;
+      if (this.random.next() < 0.08) this.soloistRestUntilBar = epoch + 1;
     }
     const isSoloistResting = epoch < this.soloistRestUntilBar;
 
@@ -701,19 +714,29 @@ export class CyberBluesBrain {
 
     const categories = new Set<string>();
 
-    // 1. База из Наследия: если есть drum-аксиома донора, сохраняем все её удары без сдвига и удаления.
+    // 1. База из Наследия: берём валидные GM-удары и отбрасываем повреждённые бочка-спам аксиомы.
     if (this.currentDrumAxioms.length > 0) {
       const totalBars = Math.max(1, Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR));
       const startEpoch = this.soloistBusyUntilBar - totalBars;
       const mosaicBar = this.getMosaicIndex(epoch, startEpoch, totalBars, tension);
       const barOffset = mosaicBar * TICKS_PER_BAR;
 
+      const heritageDrumEvents: FractalEvent[] = [];
+      const heritageCategories = new Set<string>();
+      let heritageKickCount = 0;
+      let heritageNonKickCount = 0;
+      const kickTimesInBar: number[] = [];
+
       this.currentDrumAxioms.forEach(ax => {
         const barHits = (ax.phrase || []).filter((n: any) => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR);
         barHits.forEach((n: any) => {
-          const midi = Number(n.note ?? n.midi ?? n.deg ?? 36);
-          const rawType = typeof n.type === 'string' && n.type.startsWith('drum_')
-            ? n.type
+          const explicitType = typeof n.type === 'string' && n.type.startsWith('drum_') ? n.type : null;
+          const rawPitch = n.note ?? n.midi;
+          const midi = rawPitch !== undefined && rawPitch !== null ? Number(rawPitch) : NaN;
+          if (!explicitType && (!isFinite(midi) || midi < 24 || midi > 90)) return;
+
+          const rawType = explicitType
+            ? explicitType
             : (midi === 35 || midi === 36 ? 'drum_kick_reso'
               : (midi === 38 || midi === 40 ? 'drum_snare'
                 : (midi === 46 ? 'drum_open_hh_top2'
@@ -724,11 +747,22 @@ export class CyberBluesBrain {
                           : (midi === 45 || midi === 47 ? 'drum_Sonor_Classix_Mid_Tom'
                             : (midi === 48 || midi === 50 ? 'drum_Sonor_Classix_High_Tom'
                               : 'drum_25693__walter_odington__hackney-hat-1')))))))));
-          categories.add(classifyDrum(rawType));
-          events.push({
+
+          const hitTime = (n.t - barOffset) * TICK_TO_BEAT;
+          const cat = classifyDrum(rawType);
+          if (cat === 'kick') {
+            if (kickTimesInBar.some(t => Math.abs(t - hitTime) < 0.15)) return;
+            kickTimesInBar.push(hitTime);
+            heritageKickCount++;
+          } else {
+            heritageNonKickCount++;
+          }
+
+          heritageCategories.add(cat);
+          heritageDrumEvents.push({
             type: rawType as any,
-            note: midi,
-            time: (n.t - barOffset) * TICK_TO_BEAT,
+            note: isFinite(midi) ? midi : 38,
+            time: hitTime,
             duration: Math.max(0.1, (n.d || 0.3) * TICK_TO_BEAT),
             weight: clamp(Number(n.v ?? n.vel ?? 0.9), 0.3, 1.25),
             technique: 'hit',
@@ -737,6 +771,12 @@ export class CyberBluesBrain {
           });
         });
       });
+
+      const isCorruptedKickOnly = (heritageKickCount >= 5 && heritageNonKickCount === 0) || heritageKickCount > 8;
+      if (!isCorruptedKickOnly && heritageDrumEvents.length > 0) {
+        events.push(...heritageDrumEvents);
+        heritageCategories.forEach(c => categories.add(c));
+      }
     }
 
     const hasKick = categories.has('kick');
@@ -1043,7 +1083,7 @@ export class CyberBluesBrain {
   private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
     const events: FractalEvent[] = [];
     // #ЗАЧЕМ: ПЛАН №4401. Добавление атмосферных слоев в рок-блюз.
-    if (this.random.next() < 0.25) { // 25% шанс на SFX
+    if (epoch % 4 === 0 || this.random.next() < 0.25) { // регулярный + 25% шанс на SFX
         events.push({
             type: 'sfx' as any,
             note: 60,
