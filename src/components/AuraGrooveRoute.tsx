@@ -1,6 +1,13 @@
 /**
- * @fileOverview UI AuraGroove V17.8 — "Mobile Stability & Orientation Lock".
- * #ЗАЧЕМ: Блокировка ориентации и оптимизация рендеринга.
+ * @fileOverview UI AuraGroove V17.9 — "Wavy Sine Progress Indicator".
+ * #ЗАЧЕМ: Сделать индикатор прогресса трека над тулбаром визуально выразительным
+ *         в стиле Google Play / Yandex Music без изменения базовой тонкой линии и без нагрузки на аудио.
+ * #ЧТО:
+ *   - Базовая линия `1px` (`bg-white/10`) сохранена нетронутой и выровнена строго по вертикальному центру.
+ *   - Поверх неё добавлено заполнение в виде частой плавной синусоиды (SVG с периодом `14px`,
+ *     цвет `hudColor`, обрезается по ширине `currentBar / totalBars`), плавно скользящей при
+ *     воспроизведении через GPU CSS `translate3d` (`progress-wave-scroll`).
+ * #ЭФФЕКТ: Чёткая, живая волнистая шкала прогресса поверх исходной линии при нулевой нагрузке на звук.
  */
 'use client';
 
@@ -583,15 +590,46 @@ export function AuraGrooveRoute(props: AuraGrooveProps) {
                         </div>
                     )}
 
-                    <div className="absolute top-[71%] left-1/2 -translate-x-1/2 w-[85vw] max-w-[340px] h-[1px] bg-white/10 overflow-hidden z-10 rounded-full">
-                        <div 
-                            className="h-full transition-all duration-1000 ease-linear"
-                            style={{ 
-                                width: `${Math.min(100, Math.max(0, (props.currentBar / (props.totalBars || 1)) * 100))}%`,
-                                backgroundColor: hudColor
-                            }}
-                        />
-                    </div>
+                    {(() => {
+                        const progressPct = Math.min(100, Math.max(0, (props.currentBar / (props.totalBars || 1)) * 100));
+                        // 28 seamless sine cycles (period 14px -> 392px) centered at y=7 inside 14px height
+                        const wavePath = Array.from({ length: 28 }, (_, i) => {
+                            const x0 = i * 14;
+                            return `${i === 0 ? 'M' : 'L'}${x0},7 C${x0 + 2.5},2.2 ${x0 + 4.5},2.2 ${x0 + 7},7 C${x0 + 9.5},11.8 ${x0 + 11.5},11.8 ${x0 + 14},7`;
+                        }).join(' ');
+                        return (
+                            <div className="absolute top-[71%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-[85vw] max-w-[340px] h-[14px] z-10 pointer-events-none flex items-center">
+                                <div className="w-full h-[1px] bg-white/10 rounded-full" />
+                                <div
+                                    className="absolute inset-y-0 left-0 overflow-hidden transition-all duration-1000 ease-linear"
+                                    style={{ width: `${progressPct}%` }}
+                                >
+                                    <svg
+                                        width="392"
+                                        height="14"
+                                        viewBox="0 0 392 14"
+                                        fill="none"
+                                        className="block max-w-none h-[14px] w-[392px] animate-progress-wave"
+                                        style={{
+                                            animation: 'progress-wave-scroll 1.2s linear infinite',
+                                            animationPlayState: optimisticIsPlaying ? 'running' : 'paused',
+                                            willChange: optimisticIsPlaying ? 'transform' : 'auto',
+                                        }}
+                                        aria-hidden="true"
+                                    >
+                                        <path
+                                            d={wavePath}
+                                            stroke={hudColor}
+                                            strokeWidth="1.6"
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            opacity="0.95"
+                                        />
+                                    </svg>
+                                </div>
+                            </div>
+                        );
+                    })()}
                     
                     <div 
                         className="absolute top-[82%] left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 flex items-center justify-between gap-0.5 px-2 py-3.5 rounded-full bg-black/50 border border-white/10 backdrop-blur-2xl shadow-[0_0_80px_rgba(0,0,0,0.6)] w-[92vw] max-w-[380px] transition-all active:scale-90"
