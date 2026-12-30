@@ -239,6 +239,20 @@
   4. `src/app/ambient.worker.ts`: при остатке `< stepMs * 0.25` расписание мягко перепривязывается к `now + stepMs` (минимум `100ms`), исключая очереди по `25ms`.
 - **Проверка:** `TRANSPILE: 4 FILES, ERRORS: 0`; `TEST1_COMPACT: { kicks1: 2, snares1: 2, hats1: 7 }`; `TEST2_OBJ_SPAM: { kicks2: 2, snares2: 2 }`; `TEST3_DM_GUARD: { count: 4, minGap: 0.125 }`; `TEST4_MISSING_FROM_CORE: []`; `ALL_DRUM_GUARDS_OK: true`; `/aura-groove -> 200`.
 
+### 6.9. Заикания и перегруз аккордами в Cafe's Blues (`blues`) — возврат игры «одним пальцем»
+- **Причины (4 найденных узла):**
+  1. `src/lib/classic-blues-style.ts`: `renderClassicConversationalComp()` играл 2–3-нотные аккорды × 4 удара (`8–12` нот/такт), `renderClassicUnisonLock()` — 3-нотные пауэр-аккорды (`9` нот/такт), а `renderClassicPianoAnswer()` не имел строгой слотовой дедупликации.
+  2. `src/lib/blues-brain.ts`: `renderConversationalAccompaniment()` в 30% тактов наслаивал полные 4-нотные септаккорды (`duration: 3.0`, `release: 2.5s`), аксиомы Наследия аккомпанемента пропускали аккордовые пачки без моно-дедупликации, а `instrumentOverrides.melody` в `classicProfile` не удерживался на паузах солиста (вызывая пересоздание графа `guitar_shineOn` ↔ `organ_soft_jazz`).
+  3. `src/lib/accompaniment-synth-manager-v2.ts` и `src/lib/piano-accompaniment-manager.ts`: жёсткое добавление `+ 1.5с` (и `+ 0.5с` для пиано) ко всем коротким нотам превращало удары в перекрывающиеся хвосты по `63–74` одновременных нот (`85–123` осциллятора).
+  4. `src/lib/music-theory.ts`: алиасы органов `organ_jimmy_smith` и `organ_prog` не находились в реестре и падали в тяжёлый 3-осцилляторный пила-пэд `'synth'` (втрое выше нагрузка), а `telecasterChords` отсутствовал в белом списке сэмплеров.
+- **Решение (во все 5 файлов добавлены обязательные шапки-комментарии что/зачем/эффект):**
+  1. `src/lib/classic-blues-style.ts` (`V1.1`): `renderClassicConversationalComp()`, `renderClassicUnisonLock()` и `renderClassicPianoAnswer()` переведены в строгий одноголосный режим («одним пальцем» — макс. 1 нота на слот, до 3 ударов/такт, короткий релиз, `phrasing: 'staccato'`, `params.isOneFinger: true`).
+  2. `src/lib/blues-brain.ts` (`V89.8`): добавлен `enforceOneFinger()` для обеих рук (`accompaniment` и `pianoAccompaniment`, включая аксиомы Наследия), переведён `renderConversationalAccompaniment()` в моно-режим (1 нота на удар, `release: 0.65s`), закреплён `instrumentOverrides.melody` на паузах солиста в `classicProfile`, исключена нарезка `accompaniment`/`pianoAccompaniment` в `rippleLongNote`.
+  3. `src/lib/accompaniment-synth-manager-v2.ts` (`V2.6`): для `staccato`/`isOneFinger` добавочный хвост уменьшен с `1.5с` до `0.12с` (длинные пады других жанров не затронуты).
+  4. `src/lib/piano-accompaniment-manager.ts` (`V2.6`): для `isOneFinger` добавочный хвост уменьшен с `0.5с` до `0.12с`.
+  5. `src/lib/music-theory.ts` (`V9.0`): добавлен `telecasterChords` в список сэмплеров; `organ_jimmy_smith` и `organ_prog` направляются в лёгкий 1-осцилляторный `'organ'`.
+- **Проверка:** `TRANSPILE: 5 FILES, ERRORS: 0`; `TIMBRE_MAP: { organ_jimmy_smith: 'organ', organ_prog: 'organ', telecasterChords: 'telecasterChords' }`; все 9 настроений `blues` × 24 такта: `maxAccSimult=1`, `maxPiaSimult=1`, `melBars=24/24`, `missing=[]`, `melSw` снизился с `5` до `1` (`calm`/`epic`), пиковые осцилляторы упали (`calm`: `85→63`, `joyful`: `116→70`, `epic`: `120→87`, `enthusiastic`: `123→84`, `dreamy`: `63→50`); `HERITAGE_STRESS: { hMaxAccSim: 1, hMaxPiaSim: 1 }`; `ALL_CAFE_BLUES_OK: true`; `/aura-groove -> 200`.
+
 ---
 
 ## 7. История изменений спецификации
@@ -248,3 +262,4 @@
 | 2026-12-30 | Первичная полная фиксация состояния проекта AuraGroove V3, всех архитектурных узлов, лимитов, квот, журнала решённых проблем и обязательных правил документирования и комментирования файлов. |
 | 2026-12-30 | Добавлено требование полного ансамбля из 7 партий (включая обязательную мелодию в каждом такте) для всех жанров и настроений; обновлены 5 модулей генератора и зафиксирована полная проверка матрицы `63/63` (раздел 6.7). |
 | 2026-12-30 | Устранена проблема частого стука одной бочкой без остальных инструментов (раздел 6.8): исправлено декодирование drum-аксиом в `cyber-blues-brain.ts`, добавлен анти-спам гард бочки и недостающие сэмплы в `drum-machine.ts`, изоляция менеджеров `try/catch` в `audio-engine-context.tsx` и защита от 25мс-очередей в `ambient.worker.ts`. |
+| 2026-12-30 | Устранены заикания и перегруз аккордами в Cafe's Blues (раздел 6.9): возвращена игра «одним пальцем» на обеих руках (`accompaniment` и `pianoAccompaniment`), убрано искусственное растяжение коротких нот (`+1.5с` / `+0.5с`), стабилизирован тембр лида на паузах, исправлен маппинг `organ_jimmy_smith`, `organ_prog` и `telecasterChords`. |

@@ -1,6 +1,13 @@
 /**
- * @fileOverview Universal Music Theory Utilities V8.9 — "Direct Sampler Routing".
- * #ЗАЧЕМ: ПЛАН №4521. Гарантированное распознавание имен сэмплеров в хинтах.
+ * @fileOverview Universal Music Theory Utilities V9.0 — "Direct Sampler & Organ Routing".
+ * #ЗАЧЕМ: В Cafe's Blues (`joyful` / `enthusiastic`) имена органов `organ_jimmy_smith` и `organ_prog`
+ *         не находились в реестре и падали в тяжёлый 3-осцилляторный пила-пэд `'synth'` (втрое выше нагрузка
+ *         на CPU/полифонию), а `telecasterChords` отсутствовал в списке сэмплеров и также падал в `'synth'`.
+ * #ЧТО:
+ *   - Добавлен `'telecasterchords'` в белый список сэмплеров `resolveSemanticTimbre`.
+ *   - Неизвестные органные алиасы `organ_jimmy_smith` и `organ_prog` (не из `sb_`/`fo_`) направляются
+ *     в лёгкий 1-осцилляторный `'organ'` вместо `'synth'`.
+ * #ЭФФЕКТ: В Cafe's Blues звучат лёгкие органы и сэмплер Telecaster Chords вместо тяжёлого 3-osc пэда.
  */
 
 import type { 
@@ -152,13 +159,17 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
             return 'guitar_shineOn';
         }
 
-        const samplers = ['blackacoustic', 'telecaster', 'darktelecaster', 'cs80', 'yamahachords', 'guitarchords'];
+        const samplers = ['blackacoustic', 'telecaster', 'darktelecaster', 'cs80', 'yamahachords', 'guitarchords', 'telecasterchords'];
         if (samplers.includes(clean)) {
             if (clean === 'blackacoustic') return 'blackAcoustic';
             if (clean === 'darktelecaster') return 'darkTelecaster';
             if (clean === 'yamahachords') return 'yamahaChords';
             if (clean === 'guitarchords') return 'guitarChords';
+            if (clean === 'telecasterchords') return 'telecasterChords';
             return clean;
+        }
+        if (clean === 'organjimmysmith' || clean === 'organprog') {
+            return prefix ? 'foorgan' : 'organ';
         }
 
         const mappedRaw = typeof targetHint === 'string' ? V1_TO_V2_PRESET_MAP[targetHint] : undefined;

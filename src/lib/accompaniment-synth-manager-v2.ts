@@ -1,6 +1,11 @@
 /**
- * @fileOverview Accompaniment Synth Manager V2.5 — "Gain Restoration".
- * #ЗАЧЕМ: Нормализация начальной громкости после отката.
+ * @fileOverview Accompaniment Synth Manager V2.6 — "One-Finger & Staccato Tail Discipline".
+ * #ЗАЧЕМ: Ранее ко всем не-леворучным нотам аккомпанемента жёстко добавлялось `+ 1.5с`
+ *         длительности, из-за чего короткие удары органа/синта в Cafe's Blues наслаивались
+ *         друг на друга по 60–75 голосов.
+ * #ЧТО: Для событий с `phrasing === 'staccato'` или `params.isOneFinger === true`
+ *       добавляется короткий хвост `0.12с` вместо `1.5с` (длинные пады Ambient/Psybient не затронуты).
+ * #ЭФФЕКТ: Чёткий, не размазанный и лёгкий по CPU аккомпанемент в блюзе без наложения хвостов.
  */
 import type { FractalEvent } from '@/types/fractal';
 import type { PlayableNote as Note } from "@/types/music";
@@ -114,7 +119,8 @@ export class AccompanimentSynthManagerV2 {
 
         const notesToPlay: Note[] = filtered.map(e => {
             const isLeftHand = e.params?.hand === 'left';
-            const extraDuration = isLeftHand ? 0.08 : 1.5;
+            const isShort = isLeftHand || e.phrasing === 'staccato' || e.params?.isOneFinger === true;
+            const extraDuration = isShort ? 0.12 : 1.5;
             return {
                 midi: e.note,
                 time: e.time * beatDuration,

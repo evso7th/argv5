@@ -7,8 +7,10 @@ import { SamplerPlayer } from './sampler-player';
 import { PIANO_SAMPLES } from './samples';
 
 /**
- * #ЗАЧЕМ: Реформа пианиста V2.5 — "Automation Clean-up".
- * #ЧТО: ПЛАН №2740 — Удаление локальной логики фейдов в пользу Мастер-канала.
+ * #ЗАЧЕМ: Реформа пианиста V2.6 — "One-Finger Tail Control".
+ * #ЧТО: Для одноголосных нот с `params.isOneFinger === true` уменьшено добавочное удлинение
+ *       с `+ 0.5с` до `+ 0.12с`, чтобы ноты не наслаивались друг на друга в Cafe's Blues.
+ * #ЭФФЕКТ: Более собранная и лёгкая по голосам партия пианиста без гула и заиканий.
  */
 export class PianoAccompanimentManager {
     private audioContext: AudioContext;
@@ -60,7 +62,7 @@ export class PianoAccompanimentManager {
         const notes: Note[] = filteredEvents.map(e => ({
             midi: e.note,
             time: e.time * beatDuration,
-            duration: (e.duration * beatDuration) + 0.5, 
+            duration: (e.duration * beatDuration) + (e.params?.isOneFinger ? 0.12 : 0.5),
             velocity: e.weight
         }));
 

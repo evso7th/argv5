@@ -1,12 +1,18 @@
 /**
- * @fileOverview Blues Brain V89.7 — "Full Ensemble & Living Melody".
- * #ЗАЧЕМ: В спокойном настроении (calm) условие `tension < 0.1` отправляло солиста в паузу
- *         почти на весь трек (3/24 тактов с мелодией), а SFX в блюзе не генерировались вообще.
+ * @fileOverview Blues Brain V89.8 — "One-Finger Both Hands & Stable Lead Timbre".
+ * #ЗАЧЕМ: В Cafe's Blues аккордовые пачки в `accompaniment` (до 4 нот × 2–4 удара + длинные релизы)
+ *         и перезагрузки тембра солиста на паузах вызывали заикания на каждом шаге.
  * #ЧТО:
- *   - Убрана постоянная пауза солиста при `tension < 0.1` (оставлено редкое естественное дыхание 8%).
- *   - Добавлена деликатная генерация SFX при `hints.sfx` (мягкие texture/glass/room-акценты).
- *   - Повышена стабильность присутствия гитарной гармонии на сменах аккордов и фраз.
- * #ЭФФЕКТ: В блюзе всех настроений постоянно звучит мелодия и работают все 7 партий, включая SFX.
+ *   - Добавлен `enforceOneFinger()` для строго одноголосной игры «одним пальцем» на обеих руках
+ *     (`accompaniment` и `pianoAccompaniment`): макс. 1 нота на слот (0.1 доли) и макс. 4 ноты/такт,
+ *     применяется как к аксиомам Наследия, так и к генеративным партиям.
+ *   - `renderConversationalAccompaniment`: переведено в строгий моно-режим (1 нота на удар вместо
+ *     4-нотных септаккордов), укорочены длительности и релиз (`0.65s`), добавлен флаг `isOneFinger`.
+ *   - `renderVirtuosoPiano`: компактный релиз (`0.5s`) и флаг `isOneFinger`.
+ *   - В `classicProfile` `instrumentOverrides.melody` теперь удерживается и на коротких паузах солиста,
+ *     исключая постоянное переключение/пересоздание графа `guitar_shineOn` ↔ `organ_soft_jazz`.
+ *   - В `rippleLongNote` исключена нарезка `accompaniment` и `pianoAccompaniment`.
+ * #ЭФФЕКТ: Плавное, прозрачное звучание Cafe's Blues без заиканий и нагромождения аккордов.
  */
 
 import {
@@ -231,8 +237,25 @@ export class BluesBrain {
       this.activeHarmonyInstrument = 'guitarChords';
   }
 
+  private enforceOneFinger(events: FractalEvent[], maxNotes: number = 4): FractalEvent[] {
+      const sorted = [...events].sort((a, b) => (a.time - b.time) || ((b.weight || 0) - (a.weight || 0)));
+      const result: FractalEvent[] = [];
+      const seenSlots = new Set<number>();
+      for (const ev of sorted) {
+          const slot = Math.round(ev.time * 10);
+          if (seenSlots.has(slot)) continue;
+          seenSlots.add(slot);
+          result.push({
+              ...ev,
+              params: { ...(ev.params || {}), isOneFinger: true }
+          });
+          if (result.length >= maxNotes) break;
+      }
+      return result;
+  }
+
   private rippleLongNote(e: FractalEvent, chord: GhostChord): FractalEvent[] {
-    if (e.duration < 4.0 || e.type === 'bass') return [e]; 
+    if (e.duration < 4.0 || e.type === 'bass' || e.type === 'accompaniment' || e.type === 'pianoAccompaniment') return [e]; 
     
     const rippled: FractalEvent[] = [];
     const isMinor = chord.chordType === 'minor';
@@ -413,14 +436,18 @@ export class BluesBrain {
     const usedTargetLayers = new Set<string>();
     const instrumentOverrides: Partial<InstrumentHints> = {};
 
-    // Мелодию вычисляем раньше в классическом режиме, чтобы аккомпанемент и пиано слышали солиста.
-    let classicMelodyEvents: FractalEvent[] = [];
-    if (classicProfile && hints.melody && !isSoloistResting) {
+    // Удерживаем тембр лида в classicProfile даже на короткой паузе солиста, чтобы исключить пересоздание графа.
+    if (classicProfile && hints.melody) {
         if (this.currentPreferredInstrument) {
             instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument, tension, 'melody', 'blues');
         } else {
             instrumentOverrides.melody = classicProfile.preferredLead;
         }
+    }
+
+    // Мелодию вычисляем раньше в классическом режиме, чтобы аккомпанемент и пиано слышали солиста.
+    let classicMelodyEvents: FractalEvent[] = [];
+    if (classicProfile && hints.melody && !isSoloistResting) {
         if (this.currentAxiom.length > 0 && epoch < this.soloistBusyUntilBar) {
             const activeAxiom = this.applyMutationLogic(this.currentAxiom, tension, this.seed + epoch);
             classicMelodyEvents = renderClassicMelodyFromAxiom(
@@ -446,9 +473,7 @@ export class BluesBrain {
         const sieveDrop = classicProfile ? classicProfile.sieveDropChance : 0.80;
         const shouldPlayAccomp = this.random.next() <= playChance;
         if (shouldPlayAccomp) {
-            const useMono = classicProfile ? (this.random.next() < 0.35) : (this.random.next() < 0.8); 
-
-            this.currentAccompAxioms.forEach((ax, axiomIdx) => {
+            this.currentAccompAxioms.forEach((ax) => {
                 const role = String(ax.role || '').toLowerCase(); 
                 const isPiano = role.includes('piano');
                 if (isPiano && !classicProfile && this.random.next() > 0.4) return;
@@ -457,8 +482,7 @@ export class BluesBrain {
                 if (target && hints[target] && !usedTargetLayers.has(target)) {
                     let p = this.applyMutationLogic(ax.phrase, tension, this.seed + epoch + 1);
                     
-                    const rendered = p.filter(n => {
-                        if (useMono && axiomIdx > 0) return false;
+                    const rawRendered = p.filter(n => {
                         const tInBar = n.t % TICKS_PER_BAR;
                         const isGolden = classicProfile
                             ? [0, 2, 3, 5, 6, 8, 9, 11].includes(Math.round(tInBar))
@@ -469,13 +493,17 @@ export class BluesBrain {
                         const rawNote = resChord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition;
                         const finalNote = target === 'pianoAccompaniment' ? this.wrapMelody(rawNote) : this.constrainAccompanimentOctave(rawNote);
                         return {
-                            type: target!, note: finalNote, time: (n.t % TICKS_PER_BAR) * TICK_TO_BEAT, duration: Math.min(n.d, classicProfile ? 4 : 6) * TICK_TO_BEAT,
-                            weight: classicProfile ? 0.68 : 0.6, technique: 'hit' as Technique, 
+                            type: target!, note: finalNote, time: (n.t % TICKS_PER_BAR) * TICK_TO_BEAT, duration: Math.min(n.d, classicProfile ? 2.5 : 3.5) * TICK_TO_BEAT,
+                            weight: classicProfile ? 0.64 : 0.56, technique: 'hit' as Technique,
+                            phrasing: 'staccato' as Phrasing,
                             params: classicProfile
-                                ? { attack: n.params?.attack ?? 0.012, release: 0.65, drive: clamp(classicProfile.leadDrive * 0.55, 0.12, 0.36) }
-                                : { attack: n.params?.attack, release: 1.5 }
+                                ? { attack: n.params?.attack ?? 0.012, release: 0.45, drive: clamp(classicProfile.leadDrive * 0.5, 0.12, 0.34), isOneFinger: true }
+                                : { attack: n.params?.attack ?? 0.015, release: 0.65, isOneFinger: true }
                         };
                     });
+
+                    // Одним пальцем: не более 1 ноты на слот и макс. 4 ноты на такт для каждой руки.
+                    const rendered = this.enforceOneFinger(rawRendered, 4);
 
                     if (rendered.length > 0) {
                         if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, 'blues');
@@ -491,7 +519,7 @@ export class BluesBrain {
                         (n) => this.constrainAccompanimentOctave(n), classicProfile, this.seed
                       )
                     : this.renderConversationalAccompaniment(epoch, resChord, tension, []);
-                accompEvents.push(...adaptiveAcc);
+                accompEvents.push(...this.enforceOneFinger(adaptiveAcc, 3));
                 usedTargetLayers.add('accompaniment');
             }
         }
@@ -643,38 +671,25 @@ export class BluesBrain {
       const isSoloistBusy = melodyEvents.length > 3;
       const root = chord.rootNote + 12 + this.currentTransposition + this.microTransposition;
       const isMinor = chord.chordType === 'minor';
-      const intervals = isMinor ? [0, 3, 7, 10] : [0, 4, 7, 10]; 
+      const intervals = isMinor ? [0, 3, 7, 10] : [0, 4, 7, 10];
       const events: FractalEvent[] = [];
 
-      const useMono = this.random.next() < 0.7;
-
-      if (isSoloistBusy) {
-          [1.5, 4.5, 7.5, 10.5].forEach(t => {
-              if (this.random.next() < 0.4) return;
-
-              if (calculateMusiNum(epoch + t, 11, this.seed, 10) < (4 + tension * 4)) {
-                  intervals.forEach((interval, i) => {
-                      if (useMono && i > 0) return; 
-                      events.push({
-                          type: 'accompaniment', note: this.constrainAccompanimentOctave(root + interval),
-                          time: t * TICK_TO_BEAT, duration: 0.3 * TICK_TO_BEAT, weight: 0.45 + (tension * 0.15),
-                          technique: 'hit' as Technique, dynamics: 'p' as Dynamics, phrasing: 'staccato' as Phrasing, params: { attack: 0.01, release: 0.6 }
-                      });
-                  });
-              }
+      // Одним пальцем: строго 1 нота на удар, без наслоения 4-нотных аккордов и многосекундных хвостов.
+      const ticks = isSoloistBusy ? [1.5, 7.5] : [0, 6];
+      ticks.forEach((t, idx) => {
+          const interval = intervals[(epoch + idx) % intervals.length];
+          events.push({
+              type: 'accompaniment',
+              note: this.constrainAccompanimentOctave(root + interval),
+              time: t * TICK_TO_BEAT,
+              duration: isSoloistBusy ? 0.55 : 1.4,
+              weight: clamp(0.46 + (tension * 0.14), 0.38, 0.64),
+              technique: 'hit' as Technique,
+              dynamics: 'p' as Dynamics,
+              phrasing: 'staccato' as Phrasing,
+              params: { attack: 0.015, release: 0.65, isOneFinger: true }
           });
-      } else {
-          [0, 6].forEach((t) => { 
-              intervals.forEach((interval, i) => {
-                  if (useMono && i > 0) return;
-                  events.push({
-                      type: 'accompaniment', note: this.constrainAccompanimentOctave(root + interval),
-                      time: t * TICK_TO_BEAT, duration: 3.0, weight: 0.5 + (tension * 0.2),
-                      technique: 'swell' as Technique, dynamics: 'p' as Dynamics, phrasing: 'legato' as Phrasing, params: { attack: 1.0, release: 2.5 }
-                  });
-              });
-          });
-      }
+      });
       return events;
   }
 
@@ -774,11 +789,14 @@ export class BluesBrain {
                   ...m, 
                   type: 'pianoAccompaniment', 
                   note: this.wrapMelody(m.note + (chord.chordType === 'minor' ? 3 : 4)), 
-                  weight: 0.65, 
-                  technique: 'hit' as Technique 
+                  duration: clamp(m.duration * 0.85, 0.2, 1.0),
+                  weight: 0.60, 
+                  technique: 'hit' as Technique,
+                  phrasing: 'staccato' as Phrasing,
+                  params: { ...(m.params || {}), attack: 0.01, release: 0.5, isOneFinger: true }
               }); 
           });
-          return { events, style: "Shadow Support" };
+          return { events: this.enforceOneFinger(events, 3), style: "Shadow Support" };
       }
       return { events: [], style: "none" };
   }

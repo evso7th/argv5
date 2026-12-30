@@ -1,9 +1,16 @@
 /**
- * @fileOverview Classic White Blues Style Module V1.0 (Alvin Lee / Ingvarr King feel).
- * #ЗАЧЕМ: Выделенный легко настраиваемый модуль аранжировки, шаффл-грува и подачи
- *         для настроений calm / joyful / epic / enthusiastic внутри Cafe's Blues.
- *         Опирается на аксиомы наследия (не заменяет их ДНК), не затрагивая
- *         меланхоличное «похмельное утро» (melancholic/winter/dreamy/dark/...).
+ * @fileOverview Classic White Blues Style Module V1.1 — "One-Finger Both Hands".
+ * #ЗАЧЕМ: Убрать чрезмерную плотность аккордов в Cafe's Blues, вызывавшую заикания на каждом шаге
+ *         и перегруз полифонии на обеих руках (`accompaniment` и `pianoAccompaniment`).
+ * #ЧТО:
+ *   - `renderClassicConversationalComp`: вместо 2–3-нотных аккордов × 4 удара (8–12 нот/такт)
+ *     переведено в строгий одноголосный режим («одним пальцем» — 1 нота на удар, макс. 3 удара/такт,
+ *     чередование тонов аккорда `[0, 3|4, 7, 10]`, короткий релиз `0.35s`, флаг `isOneFinger: true`).
+ *   - `renderClassicUnisonLock`: вместо 3-нотных пауэр-аккордов (9 нот/такт) — строгий унисон
+ *     одной нотой на удар (3 ноты/такт, `release: 0.22s`, `isOneFinger: true`).
+ *   - `renderClassicPianoAnswer`: строгая одноголосная дедупликация по временным слотам
+ *     (макс. 3 ноты/такт, без наложения нот на одном тике, `release: 0.42s`, `isOneFinger: true`).
+ * #ЭФФЕКТ: Прозрачное, качающее и плавное звучание Cafe's Blues без наслоений аккордов и заиканий.
  */
 
 import type { FractalEvent, GhostChord, InstrumentPart, Mood, Technique } from '@/types/music';
@@ -516,36 +523,38 @@ export function renderClassicConversationalComp(
   const events: FractalEvent[] = [];
   const isSoloistBusy = melodyEvents.length > 3;
 
-  // Проверяем, на каких четвертях уже играет солист, чтобы отвечать в просветах
   const occupiedBeats = new Set(melodyEvents.map(m => Math.round(m.time)));
   const candidateTicks = isSoloistBusy
-    ? [2, 5, 8, 11]
-    : [0, 5, 6, 11];
+    ? [2, 8, 11]
+    : [0, 5, 8];
 
-  candidateTicks.forEach(t => {
+  let hitIdx = 0;
+  for (const t of candidateTicks) {
+    if (events.length >= 3) break;
     const beatPos = Math.round(t * TICK_TO_BEAT);
     const crowded = occupiedBeats.has(beatPos) && isSoloistBusy;
-    if (crowded && calculateMusiNum(epoch + t, 13, seed, 10) > 4) return;
+    if (crowded && calculateMusiNum(epoch + t, 13, seed, 10) > 4) continue;
 
-    const hitIntervals = isSoloistBusy ? [intervals[0], intervals[2]] : [intervals[0], intervals[1], intervals[2]];
-    hitIntervals.forEach(iv => {
-      events.push({
-        type: 'accompaniment',
-        note: constrainAccomp(root + iv),
-        time: t * TICK_TO_BEAT,
-        duration: (t % 3 === 2 ? 0.65 : 1.45) * TICK_TO_BEAT,
-        weight: clamp((t % 3 === 2 ? 0.48 : 0.60) + tension * 0.12, 0.42, 0.76),
-        technique: 'hit' as Technique,
-        dynamics: (t % 3 === 2 ? 'mf' : 'f') as Dynamics,
-        phrasing: (t % 3 === 2 ? 'staccato' : 'legato') as Phrasing,
-        params: {
-          attack: 0.012,
-          release: 0.45,
-          drive: clamp(profile.leadDrive * 0.65, 0.15, 0.42),
-        },
-      });
+    // Одним пальцем: строго 1 нота на удар с чередованием ступеней аккорда.
+    const interval = intervals[(epoch + hitIdx) % intervals.length];
+    hitIdx++;
+    events.push({
+      type: 'accompaniment',
+      note: constrainAccomp(root + interval),
+      time: t * TICK_TO_BEAT,
+      duration: (t % 3 === 2 ? 0.6 : 0.95) * TICK_TO_BEAT,
+      weight: clamp((t % 3 === 2 ? 0.48 : 0.58) + tension * 0.12, 0.42, 0.72),
+      technique: 'hit' as Technique,
+      dynamics: (t % 3 === 2 ? 'mf' : 'f') as Dynamics,
+      phrasing: 'staccato' as Phrasing,
+      params: {
+        attack: 0.012,
+        release: 0.35,
+        drive: clamp(profile.leadDrive * 0.55, 0.12, 0.36),
+        isOneFinger: true,
+      },
     });
-  });
+  }
 
   return events;
 }
@@ -565,51 +574,63 @@ export function renderClassicPianoAnswer(
   const root = chord.rootNote + 12;
   const events: FractalEvent[] = [];
 
+  const usedSlots = new Set<number>();
+  const pushOneFinger = (ev: FractalEvent) => {
+    if (events.length >= 3) return;
+    const slot = Math.round(ev.time * 10);
+    if (usedSlots.has(slot)) return;
+    usedSlots.add(slot);
+    events.push(ev);
+  };
+
   if (melodyEvents.length === 0) {
-    // В паузах солиста пианист даёт короткий живой блюзовый комп/проход.
+    // В паузах солиста пианист даёт короткий одноголосный блюзовый ответ.
     const compSlots = profile.shuffleStrength >= 0.75 ? [0, 5, 8] : [0, 6];
     const offsets = [third, 7, 10];
     compSlots.forEach((t, i) => {
-      events.push({
+      pushOneFinger({
         type: 'pianoAccompaniment',
-        note: wrapMelody(root + offsets[i % offsets.length]),
+        note: wrapMelody(root + offsets[(epoch + i) % offsets.length]),
         time: t * TICK_TO_BEAT,
-        duration: (t % 3 === 2 ? 0.55 : 0.95) * TICK_TO_BEAT,
-        weight: clamp(0.62 + tension * 0.12, 0.58, 0.78),
+        duration: (t % 3 === 2 ? 0.55 : 0.85) * TICK_TO_BEAT,
+        weight: clamp(0.60 + tension * 0.12, 0.56, 0.76),
         technique: 'hit' as Technique,
+        phrasing: 'staccato' as Phrasing,
         pan: 0.22,
-        params: { attack: 0.008, release: 0.55 },
+        params: { attack: 0.008, release: 0.42, isOneFinger: true },
       });
     });
     return events;
   }
 
   melodyEvents.forEach((m, i) => {
-    if (melodyEvents.length > 3 && i % 2 !== 0) return;
-    events.push({
+    if (i % 2 !== 0) return;
+    pushOneFinger({
       ...m,
       type: 'pianoAccompaniment',
       note: wrapMelody(m.note + third),
       time: m.time,
-      duration: clamp(m.duration * 0.9, 0.25, 1.3),
-      weight: clamp(0.60 + tension * 0.14, 0.56, 0.80),
+      duration: clamp(m.duration * 0.8, 0.22, 0.95),
+      weight: clamp(0.58 + tension * 0.12, 0.54, 0.76),
       technique: 'hit' as Technique,
+      phrasing: 'staccato' as Phrasing,
       pan: 0.22,
-      params: { attack: 0.008, release: 0.6 },
+      params: { attack: 0.008, release: 0.42, isOneFinger: true },
     });
   });
 
-  // Добавочный синкопированный акцент на затакте шаффла для читаемости пианиста
-  if (epoch % 2 === 0 || tension > 0.6) {
-    events.push({
+  // Добавочный синкопированный акцент на затакте шаффла, если он не совпадает с существующим слотом
+  if ((epoch % 2 === 0 || tension > 0.6) && events.length < 3) {
+    pushOneFinger({
       type: 'pianoAccompaniment',
       note: wrapMelody(root + 10),
       time: 8 * TICK_TO_BEAT,
-      duration: 0.6 * TICK_TO_BEAT,
-      weight: clamp(0.58 + tension * 0.12, 0.54, 0.76),
+      duration: 0.55 * TICK_TO_BEAT,
+      weight: clamp(0.56 + tension * 0.10, 0.52, 0.72),
       technique: 'hit' as Technique,
+      phrasing: 'staccato' as Phrasing,
       pan: 0.24,
-      params: { attack: 0.008, release: 0.5 },
+      params: { attack: 0.008, release: 0.4, isOneFinger: true },
     });
   }
 
@@ -759,20 +780,24 @@ export function renderClassicUnisonLock(
   }));
 
   const accomp: FractalEvent[] = [];
+  // Одним пальцем: чистый одноголосный унисон с басовым риффом вместо 3-нотного аккорда.
   hits.forEach(h => {
-    const intervals = useTritone && h.iv === 6 ? [0, 6] : [0, 7, 12];
-    intervals.forEach(iv => {
-      accomp.push({
-        type: 'accompaniment',
-        note: constrainAccomp(accompRoot + h.iv + iv),
-        time: h.t * TICK_TO_BEAT,
-        duration: h.d * TICK_TO_BEAT,
-        weight: clamp(0.76 + tension * 0.14, 0.72, 0.92),
-        technique: 'hit' as Technique,
-        dynamics: 'ff' as Dynamics,
-        phrasing: 'staccato' as Phrasing,
-        params: { attack: 0.006, release: 0.22, drive: clamp(profile.leadDrive + 0.16, 0.38, 0.74), unisonLock: true },
-      });
+    accomp.push({
+      type: 'accompaniment',
+      note: constrainAccomp(accompRoot + h.iv),
+      time: h.t * TICK_TO_BEAT,
+      duration: clamp(h.d * TICK_TO_BEAT, 0.2, 0.75),
+      weight: clamp(0.72 + tension * 0.12, 0.68, 0.86),
+      technique: 'hit' as Technique,
+      dynamics: 'f' as Dynamics,
+      phrasing: 'staccato' as Phrasing,
+      params: {
+        attack: 0.006,
+        release: 0.22,
+        drive: clamp(profile.leadDrive + 0.12, 0.30, 0.62),
+        unisonLock: true,
+        isOneFinger: true,
+      },
     });
   });
 
