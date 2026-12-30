@@ -153,14 +153,22 @@ export class SfxSynthManager {
         this.hpf.connect(destination);
     }
 
+    private readonly maxCachedBuffers: number = (typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) ? 24 : 48;
+
     private enforceSamplerQuota(maxAllowed = 24) {
-        if (this.activeSources.size < maxAllowed) return;
-        const oldest = this.activeSources.values().next().value;
-        if (oldest) {
+        while (this.activeSources.size >= maxAllowed) {
+            const oldest = this.activeSources.values().next().value;
+            if (!oldest) break;
+            const cleanup = this.activeCleanups.get(oldest);
             try {
+                oldest.onended = null;
                 oldest.stop();
             } catch (e) {}
-            this.activeSources.delete(oldest);
+            if (cleanup) cleanup();
+            else {
+                this.activeSources.delete(oldest);
+                this.activeCleanups.delete(oldest);
+            }
         }
     }
 
@@ -194,7 +202,13 @@ export class SfxSynthManager {
                 const arrayBuffer = await vault.fetch(url);
                 if (!arrayBuffer) return null;
                 const decoded = await this.context.decodeAudioData(arrayBuffer.slice(0));
+                if (this.buffers.has(url)) this.buffers.delete(url);
                 this.buffers.set(url, decoded);
+                while (this.buffers.size > this.maxCachedBuffers) {
+                    const oldestKey = this.buffers.keys().next().value;
+                    if (oldestKey === undefined) break;
+                    this.buffers.delete(oldestKey);
+                }
                 return decoded;
             } catch (error) {
                 return null;
@@ -314,8 +328,13 @@ export class SfxSynthManager {
 
         source.connect(gainNode).connect(this.preamp);
 
+        const maxDur = Math.min(buffer.duration, 10.0);
+        if (buffer.duration > maxDur) {
+            gainNode.gain.setValueAtTime(velocity, playTime);
+            gainNode.gain.setTargetAtTime(0.0001, playTime + maxDur - 1.0, 0.35);
+        }
         source.start(playTime);
-        source.stop(playTime + buffer.duration + 0.1);
+        source.stop(playTime + maxDur + 0.1);
 
         const cleanup = () => {
             this.activeSources.delete(source);

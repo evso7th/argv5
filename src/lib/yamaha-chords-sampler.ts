@@ -45,13 +45,18 @@ export class YamahaChordsSampler {
     }
 
     private enforceSamplerQuota(maxAllowed = 12) {
-        if (this.activeSources.size < maxAllowed) return;
-        const oldest = this.activeSources.values().next().value;
-        if (oldest) {
-            try { oldest.stop(); } catch (e) {
-                const cleanup = this.activeCleanups.get(oldest);
-                if (cleanup) cleanup();
-                else this.activeSources.delete(oldest);
+        while (this.activeSources.size >= maxAllowed) {
+            const oldest = this.activeSources.values().next().value;
+            if (!oldest) break;
+            const cleanup = this.activeCleanups.get(oldest);
+            try {
+                oldest.onended = null;
+                oldest.stop();
+            } catch (e) {}
+            if (cleanup) cleanup();
+            else {
+                this.activeSources.delete(oldest);
+                this.activeCleanups.delete(oldest);
             }
         }
     }

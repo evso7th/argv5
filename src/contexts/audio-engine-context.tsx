@@ -118,8 +118,8 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   const [backgroundLoadComplete, setBackgroundLoadComplete] = useState(false);
   const [tension, setTension] = useState(0.5);
 
-  const voiceLimitRef = useRef(64);
-  const [voiceLimit, setVoiceLimitState] = useState<number>(64);
+  const voiceLimitRef = useRef(isMobile ? 64 : 256);
+  const [voiceLimit, setVoiceLimitState] = useState<number>(isMobile ? 64 : 256);
   
   const [dnaSourcePreference, setDnaSourcePreference] = useState<'cache' | 'network'>('cache');
   const [currentBar, setCurrentBar] = useState(0);
@@ -526,11 +526,13 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
         iCs80SamplerRef.current.setOutputTrim(GUITAR_LOUDNESS_TRIM_DB.cs80);
 
         const initPromises = [
-            drumMachineRef.current.init(true), foundryDrumMachineRef.current.init(true), blackGuitarSamplerRef.current.init(true),
-            telecasterSamplerRef.current.init(), darkTelecasterSamplerRef.current.init(), iCs80SamplerRef.current.init(),
+            drumMachineRef.current.init(true).then(() => foundryDrumMachineRef.current!.init(true)),
+            blackGuitarSamplerRef.current.init(true),
+            telecasterSamplerRef.current.init().then(() => darkTelecasterSamplerRef.current!.init()),
+            iCs80SamplerRef.current.init(),
             accompanimentManagerV2Ref.current.init(), melodyManagerV2Ref.current.init(), bassManagerV2Ref.current.init(),
-            harmonyManagerRef.current.init(true), pianoAccompanimentManagerRef.current.init(), sparklePlayerRef.current.init(isMobile ? 8 : 12),
-            sfxSynthManagerRef.current.init(isMobile ? 6 : 10)
+            harmonyManagerRef.current.init(true), pianoAccompanimentManagerRef.current.init(), sparklePlayerRef.current.init(isMobile ? 6 : 10),
+            sfxSynthManagerRef.current.init(isMobile ? 4 : 8)
         ];
 
         await Promise.all(initPromises);
@@ -554,12 +556,15 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
                 const tempo = payload.actualBpm || 75;
                 const isBackground = typeof document !== 'undefined' && document.hidden;
 
-                // Анти-пауза: достаточный запас lookahead, чтобы джиттер/GC не вызывали скачок и тишину.
-                const lookahead = isMobile ? 2.2 : (isBackground ? 1.8 : 1.1);
-                const minTolerance = isMobile ? 0.6 : (isBackground ? 0.4 : 0.25);
+                const lookahead = isMobile ? 0.85 : (isBackground ? 1.2 : 0.55);
+                const reanchorGap = isMobile ? 0.35 : (isBackground ? 0.6 : 0.2);
 
-                if (payload.barCount === 0 || scheduleTime < now + minTolerance) scheduleTime = now + lookahead;
-                collectExpiredVoices(now);
+                if (payload.barCount === 0) {
+                    scheduleTime = now + lookahead;
+                } else if (scheduleTime < now + 0.04) {
+                    // Мягкое выравнивание без многосекундных скачков тишины
+                    scheduleTime = now + reanchorGap;
+                }
                 scheduleEvents(payload.events, scheduleTime, tempo, payload.barCount, payload.totalBars, payload.instrumentHints);
                 nextBarTimeRef.current = scheduleTime + payload.barDuration;
             } else if (type === 'SUITE_TRANSITION') { 
@@ -690,6 +695,11 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
   const startPreview = useCallback(async (p: any, t: any, l: any) => { 
       if (!isInitialized) await initialize(); 
+      if (previewTimeoutRef.current) { clearTimeout(previewTimeoutRef.current); previewTimeoutRef.current = null; }
+      if (previewInstrumentRef.current) {
+          try { previewInstrumentRef.current.allNotesOff(); previewInstrumentRef.current.dispose(); } catch (e) {}
+          previewInstrumentRef.current = null;
+      }
       loopingRef.current = l; 
       setIsPreviewPlaying(true); 
       const pi = await buildMultiInstrument(audioContextRef.current!, { type: t, preset: p, output: masterGainNodeRef.current! }); 
@@ -727,13 +737,12 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
             }
         } catch(e) {}
     }
+    const defaultLimit = isMobile ? 64 : 256;
     const savedLimit = localStorage.getItem(VOICE_LIMIT_KEY);
-    let finalLimit = 64;
+    let finalLimit = defaultLimit;
     if (savedLimit) {
-        const val = parseInt(savedLimit);
-        if (isFinite(val)) finalLimit = val;
-    } else {
-        finalLimit = isMobile ? 48 : 96;
+        const val = parseInt(savedLimit, 10);
+        if (isFinite(val)) finalLimit = Math.max(defaultLimit, val);
     }
     setVoiceLimitState(finalLimit);
     voiceLimitRef.current = finalLimit;
@@ -746,7 +755,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
             if (isPlayingRef.current && audioContextRef.current) {
                 collectExpiredVoices(audioContextRef.current.currentTime);
             }
-        }, isMobile ? 400 : 250);
+        }, isMobile ? 750 : 500);
         return () => clearInterval(interval);
     }
   }, [isPlaying, isInitialized]);

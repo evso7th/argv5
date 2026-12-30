@@ -351,15 +351,19 @@ const Scheduler = {
             }
             
             if (payload.activeAxioms) {
+                let historyChanged = false;
                 Object.values(payload.activeAxioms).forEach((id: any) => {
                     if (typeof id === 'string' && id !== 'none' && id.length > 5) {
                         if (!this.sessionAxiomHistory.includes(id)) {
                             this.sessionAxiomHistory.push(id);
                             if (this.sessionAxiomHistory.length > 500) this.sessionAxiomHistory.shift();
+                            historyChanged = true;
                         }
                     }
                 });
-                fractalMusicEngine.updateConfig({ sessionAxiomHistory: this.sessionAxiomHistory } as any);
+                if (historyChanged) {
+                    fractalMusicEngine.updateConfig({ sessionAxiomHistory: this.sessionAxiomHistory } as any);
+                }
             }
 
             const foundChord = fractalMusicEngine.suiteDNA?.harmonyTrack.find(chord => this.barCount >= chord.bar && this.barCount < chord.bar + chord.durationBars);

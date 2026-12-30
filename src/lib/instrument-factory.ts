@@ -48,7 +48,7 @@ export const setMobileMode = (val: boolean) => { useMobileMode = val; };
 
 export const globalActiveVoices = new Set<VoiceRecord>();
 export const fadingVoices = new Set<VoiceRecord>();
-let globalVoiceLimit = 128;
+let globalVoiceLimit = 256;
 const MAX_MELODY_VOICES = 32;
 
 const STEAL_FADE_SEC = 0.25; 
@@ -232,17 +232,21 @@ export const deepCleanup = (voiceRecord: VoiceRecord, immediate = false) => {
 };
 
 export const collectExpiredVoices = (audioCtxTime: number) => {
-  const fading = Array.from(fadingVoices);
-  for (let i = 0; i < fading.length; i++) {
-      const v = fading[i];
-      if (v.hardStopTime && v.hardStopTime <= audioCtxTime) hardKill(v);
+  if (fadingVoices.size > 0) {
+    const toKill: VoiceRecord[] = [];
+    for (const v of fadingVoices) {
+      if (v.hardStopTime && v.hardStopTime <= audioCtxTime) toKill.push(v);
+    }
+    for (let i = 0; i < toKill.length; i++) hardKill(toKill[i]);
   }
   
-  const active = Array.from(globalActiveVoices);
-  for (let i = 0; i < active.length; i++) {
-      const voice = active[i];
+  if (globalActiveVoices.size > 0) {
+    const toClean: VoiceRecord[] = [];
+    for (const voice of globalActiveVoices) {
       const isExpired = isFinite(voice.expirationTime) ? voice.expirationTime <= audioCtxTime : true;
-      if (isExpired || voice.disposed) deepCleanup(voice, true);
+      if (isExpired || voice.disposed) toClean.push(voice);
+    }
+    for (let i = 0; i < toClean.length; i++) deepCleanup(toClean[i], true);
   }
 };
 
@@ -264,7 +268,8 @@ export const enforceVoiceLimit = (ctx: AudioContext) => {
   if (isMobileDevice) {
       killable.sort((a, b) => (a.voiceState.startTime) - (b.voiceState.startTime));
       const toKill = Math.min(killable.length, currentCount - globalVoiceLimit);
-      for (let i = 0; i < toKill; i++) deepCleanup(killable[i]);
+      const immediate = currentCount > globalVoiceLimit + 6;
+      for (let i = 0; i < toKill; i++) deepCleanup(killable[i], immediate);
       return;
   }
   
@@ -284,13 +289,14 @@ export const enforceVoiceLimit = (ctx: AudioContext) => {
   const remainingGlobalLimit = Math.max(32, globalVoiceLimit - melodies.length);
   if (others.length > remainingGlobalLimit) {
       const toKill = others.length - remainingGlobalLimit;
+      const immediate = currentCount > globalVoiceLimit + 12;
       others.sort((a, b) => {
           const prioA = STEAL_PRIORITY[a.role ?? a.type] ?? 1;
           const prioB = STEAL_PRIORITY[b.role ?? b.type] ?? 1;
           if (prioA !== prioB) return prioA - prioB;
           return a.voiceState.startTime - b.voiceState.startTime;
       });
-      for (let i = 0; i < toKill; i++) deepCleanup(others[i]);
+      for (let i = 0; i < toKill; i++) deepCleanup(others[i], immediate);
   }
 };
 
@@ -352,7 +358,8 @@ const createIndependentVoice = (
   const isLowCapacity = globalVoiceLimit <= 64;
   const capTable = isLowCapacity ? RELEASE_CAP_MOBILE : RELEASE_CAP_DESKTOP;
   const cappedRelease = ENABLE_RELEASE_CAP ? Math.min(releaseTime, capTable[type] ?? 4.0) : releaseTime;
-  const expirationTime = releaseStart + releaseTau * 5 + 0.1;
+  releaseTau = Math.max(cappedRelease / 3, 0.02);
+  const expirationTime = releaseStart + releaseTau * 5 + 0.08;
 
   const level = clamp(velocity * 0.25, 0, 1.0);
 
@@ -427,8 +434,7 @@ const createIndependentVoice = (
   if (driveAmount > 0.01) {
     const shaper = ctx.createWaveShaper();
     shaper.curve = getDriveCurve(p.drive?.type || 'soft', driveAmount);
-    const isLeadFuzz = !isMobileDevice && role === 'melody' && (p.drive?.type === 'fuzz' || p.drive?.type === 'muff');
-    shaper.oversample = isLeadFuzz ? '2x' : 'none';
+    shaper.oversample = 'none';
     chainHead.connect(shaper);
     chainHead = shaper;
     if (!preDriveTarget) preDriveTarget = shaper;
@@ -484,6 +490,7 @@ const createIndependentVoice = (
               try { tSrc.disconnect(); tHpf.disconnect(); tGain.disconnect(); } catch (e) {}
           };
           tSrc.start(now);
+          tSrc.stop(now + 0.08);
           nodes.push(tSrc, tHpf, tGain);
       }
   } else {

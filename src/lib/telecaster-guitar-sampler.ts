@@ -16,6 +16,8 @@ type SamplerInstrument = {
     buffers: Map<number, AudioBuffer>;
 };
 
+export const sharedTelecasterBufferCache = new WeakMap<AudioContext, Map<number, AudioBuffer>>();
+
 export class TelecasterGuitarSampler {
     private audioContext: AudioContext;
     private destination: AudioNode;
@@ -44,7 +46,7 @@ export class TelecasterGuitarSampler {
 
         this.saturation = this.audioContext.createWaveShaper();
         this.saturation.curve = getSharedCurve('tele-warmth', () => createWarmthCurve(1.2));
-        this.saturation.oversample = isMobile ? 'none' : '4x';
+        this.saturation.oversample = 'none';
 
         this.toneFilter = this.audioContext.createBiquadFilter();
         this.toneFilter.type = 'lowpass';
@@ -63,15 +65,18 @@ export class TelecasterGuitarSampler {
 
     private enforceSamplerQuota() {
         const maxAllowed = isMobile ? 12 : 32;
-        if (this.activeSources.size < maxAllowed) return;
-        
-        // Быстрая очистка старейшего
-        const oldest = this.activeSources.values().next().value;
-        if (oldest) {
-            try { 
-                oldest.stop(); 
-            } catch (e) {
+        while (this.activeSources.size >= maxAllowed) {
+            const oldest = this.activeSources.values().next().value;
+            if (!oldest) break;
+            const cleanup = this.activeCleanups.get(oldest);
+            try {
+                oldest.onended = null;
+                oldest.stop();
+            } catch (e) {}
+            if (cleanup) cleanup();
+            else {
                 this.activeSources.delete(oldest);
+                this.activeCleanups.delete(oldest);
             }
         }
     }
@@ -122,7 +127,12 @@ export class TelecasterGuitarSampler {
         if (this.isInitialized || this.isLoading) return true;
         this.isLoading = true;
         try {
-            const loadedBuffers = new Map<number, AudioBuffer>();
+            let loadedBuffers = sharedTelecasterBufferCache.get(this.audioContext);
+            if (!loadedBuffers) {
+                loadedBuffers = new Map<number, AudioBuffer>();
+                sharedTelecasterBufferCache.set(this.audioContext, loadedBuffers);
+            }
+            const targetBuffers = loadedBuffers;
             const loadSample = async (url: string) => {
                 const arrayBuffer = await vault.fetch(url);
                 if (!arrayBuffer) return null;
@@ -131,13 +141,13 @@ export class TelecasterGuitarSampler {
             
             const notePromises = Object.entries(sampleMap).map(async ([key, url]) => {
                 const midi = this.keyToMidi(key);
-                if (midi) {
+                if (midi && !targetBuffers.has(midi)) {
                     const buffer = await loadSample(url);
-                    if (buffer) loadedBuffers.set(midi, buffer);
+                    if (buffer) targetBuffers.set(midi, buffer);
                 }
             });
             await Promise.all(notePromises);
-            this.instruments.set(instrumentName, { buffers: loadedBuffers });
+            this.instruments.set(instrumentName, { buffers: targetBuffers });
             this.isInitialized = true;
             this.isLoading = false;
             return true;

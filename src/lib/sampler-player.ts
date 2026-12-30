@@ -39,13 +39,19 @@ export class SamplerPlayer {
     }
     
     private enforceSamplerQuota(maxAllowed = 24) {
-        if (this.activeSources.size < maxAllowed) return;
-        const oldest = this.activeSources.values().next().value;
-        if (oldest) {
-            try { 
-                // #ЗАЧЕМ: Мы НЕ обнуляем onended. stop() вызовет штатную очистку в schedule.
-                oldest.stop(); 
-            } catch (e) { this.activeSources.delete(oldest); }
+        while (this.activeSources.size >= maxAllowed) {
+            const oldest = this.activeSources.values().next().value;
+            if (!oldest) break;
+            const cleanup = this.activeCleanups.get(oldest);
+            try {
+                oldest.onended = null;
+                oldest.stop();
+            } catch (e) {}
+            if (cleanup) cleanup();
+            else {
+                this.activeSources.delete(oldest);
+                this.activeCleanups.delete(oldest);
+            }
         }
     }
 

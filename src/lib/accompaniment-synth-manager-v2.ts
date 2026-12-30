@@ -94,7 +94,7 @@ export class AccompanimentSynthManagerV2 {
             this.activePresetName = presetName;
 
             if (oldInst) {
-                this.scheduleCleanup(oldInst, 5000, `loadInstrument-${Date.now()}`);
+                this.scheduleCleanup(oldInst, 2500, `loadInstrument-${Date.now()}`);
             }
         } catch (error) {
             // error logged centrally
@@ -185,7 +185,7 @@ export class AccompanimentSynthManagerV2 {
        } else {
            if (this.instrument) {
                const oldInst = this.instrument;
-               this.scheduleCleanup(oldInst, 5000, `setInstrument-${Date.now()}`);
+               this.scheduleCleanup(oldInst, 2500, `setInstrument-${Date.now()}`);
                this.instrument = null;
            }
            this.activePresetName = instrumentName;

@@ -117,13 +117,18 @@ export class BlackGuitarSampler {
 
     private enforceSamplerQuota() {
         const maxAllowed = isMobile ? 12 : 32;
-        if (this.activeSources.size < maxAllowed) return;
-        const oldest = this.activeSources.values().next().value;
-        if (oldest) {
-            try { 
-                oldest.stop(); 
-            } catch (e) {
+        while (this.activeSources.size >= maxAllowed) {
+            const oldest = this.activeSources.values().next().value;
+            if (!oldest) break;
+            const cleanup = this.activeCleanups.get(oldest);
+            try {
+                oldest.onended = null;
+                oldest.stop();
+            } catch (e) {}
+            if (cleanup) cleanup();
+            else {
                 this.activeSources.delete(oldest);
+                this.activeCleanups.delete(oldest);
             }
         }
     }

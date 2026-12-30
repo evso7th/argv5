@@ -178,10 +178,37 @@ type Sampler = {
     triggerAttack: (note: string, time: number, velocity?: number, pan?: number) => void;
 }
 
+const isMobileDrum = typeof navigator !== 'undefined' && (
+    /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+);
+const sharedDrumBufferCache = new WeakMap<AudioContext, Map<string, AudioBuffer>>();
+
+function getSharedDrumBuffers(audioContext: AudioContext): Map<string, AudioBuffer> {
+    let map = sharedDrumBufferCache.get(audioContext);
+    if (!map) {
+        map = new Map<string, AudioBuffer>();
+        sharedDrumBufferCache.set(audioContext, map);
+    }
+    return map;
+}
+
 function createSampler(audioContext: AudioContext, output: AudioNode): Sampler {
-    const buffers = new Map<string, AudioBuffer>();
+    const buffers = getSharedDrumBuffers(audioContext);
     const activeSources = new Set<AudioBufferSourceNode>();
     const activeCleanups = new Map<AudioBufferSourceNode, () => void>();
+    const maxVoices = isMobileDrum ? 32 : 64;
+
+    const enforceQuota = () => {
+        while (activeSources.size >= maxVoices) {
+            const oldest = activeSources.values().next().value;
+            if (!oldest) break;
+            const cleanup = activeCleanups.get(oldest);
+            try { oldest.onended = null; oldest.stop(); } catch (e) {}
+            if (cleanup) cleanup();
+            else { activeSources.delete(oldest); activeCleanups.delete(oldest); }
+        }
+    };
 
     const load = async (samples: Record<string, string>) => {
         const promises = Object.entries(samples).map(async ([note, url]) => {
@@ -200,16 +227,29 @@ function createSampler(audioContext: AudioContext, output: AudioNode): Sampler {
     const triggerAttack = (note: string, time: number, velocity = 1, pan = 0) => {
         const buffer = buffers.get(note);
         if (!buffer || !isFinite(time)) return;
+        const now = audioContext.currentTime;
+        if (time + 0.05 < now) return;
+        const playTime = Math.max(time, now + 0.002);
+
+        enforceQuota();
+
         const source = audioContext.createBufferSource();
         source.buffer = buffer;
         const gainNode = audioContext.createGain();
         gainNode.gain.value = velocity;
         
-        const panner = audioContext.createStereoPanner();
-        panner.pan.value = pan;
+        let panner: StereoPannerNode | null = null;
+        if (Math.abs(pan) > 0.01) {
+            panner = audioContext.createStereoPanner();
+            panner.pan.value = pan;
+            source.connect(gainNode).connect(panner).connect(output);
+        } else {
+            source.connect(gainNode).connect(output);
+        }
 
-        source.connect(gainNode).connect(panner).connect(output);
-        source.start(time);
+        const stopTime = playTime + Math.min(buffer.duration, 4.0) + 0.05;
+        source.start(playTime);
+        source.stop(stopTime);
         
         const cleanup = () => {
             activeSources.delete(source);
@@ -217,7 +257,7 @@ function createSampler(audioContext: AudioContext, output: AudioNode): Sampler {
             source.onended = null;
             try { source.disconnect(); } catch (e) {}
             try { gainNode.disconnect(); } catch (e) {}
-            try { panner.disconnect(); } catch (e) {}
+            if (panner) { try { panner.disconnect(); } catch (e) {} }
         };
         activeSources.add(source);
         activeCleanups.set(source, cleanup);

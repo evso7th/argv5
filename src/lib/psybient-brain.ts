@@ -40,6 +40,28 @@ import {
     renderPsybientHarmony,
     type PsybientStyleProfile,
 } from './psybient-styles';
+import { UNIFIED_V2_REGISTRY } from './presets-v2';
+
+const PLAYABLE_MELODY_SAMPLERS = new Set(['blackAcoustic', 'telecaster', 'darkTelecaster', 'cs80']);
+const YELLO_MINOR_PCS = [0, 2, 3, 5, 7, 10];
+const YELLO_MAJOR_PCS = [0, 2, 4, 7, 9];
+
+function snapSemitoneToYelloScale(semitone: number, chordType?: string): number {
+    const allowed = chordType === 'major' ? YELLO_MAJOR_PCS : YELLO_MINOR_PCS;
+    const oct = Math.floor(semitone / 12) * 12;
+    const pc = ((semitone % 12) + 12) % 12;
+    if (allowed.includes(pc)) return semitone;
+    let best = allowed[0];
+    let bestDist = 99;
+    for (const a of allowed) {
+        const d = Math.min(Math.abs(a - pc), 12 - Math.abs(a - pc));
+        if (d < bestDist) {
+            bestDist = d;
+            best = a;
+        }
+    }
+    return oct + best;
+}
 
 class SeededRNG {
   private state: number;
@@ -120,23 +142,23 @@ export class PsybientBrain {
         axiomHistory: string[], 
         selectedCompositionIds?: string[]
     ) {
+        const wasEmpty = !this.cloudAxioms || this.cloudAxioms.length === 0;
+        const anchorChanged = activeAnchorId !== undefined && activeAnchorId !== this.activeAnchorId;
+        const heritageChanged = (useHeritage ?? true) !== this.useHeritage;
         this.cloudAxioms = axioms || [];
         this.useHeritage = useHeritage ?? true;
         this.sessionAxiomHistory = axiomHistory || [];
         if (activeAnchorId !== undefined) this.activeAnchorId = activeAnchorId;
         if (this.activeAnchorId === null) this.sessionAnchorId = null;
         
-        if (this.cloudAxioms.length > 0 && this.useHeritage) {
+        if ((wasEmpty || anchorChanged || heritageChanged) && this.cloudAxioms.length > 0 && this.useHeritage) {
             this.soloistBusyUntilBar = -1;
         }
     }
 
     private applyMutationLogic(phrase: any[], tension: number, seed: number): any[] {
-        let notes = [...phrase];
-        if (this.currentMutationType === 'inversion') notes = invertPhrase(notes);
-        else if (this.currentMutationType === 'retrograde') notes = retrogradePhrase(notes);
-        else if (this.currentMutationType === 'jitter') notes = applyRhythmicJitter(notes, seed);
-        return notes;
+        // Держим строгую тональность и грув в духе Yello — без хроматической инверсии и рваного джиттера.
+        return [...phrase];
     }
 
     private getMosaicIndex(epoch: number, totalBars: number): number {
@@ -282,9 +304,9 @@ export class PsybientBrain {
                 ? this.renderHeritageLayer(resChord, epoch, this.currentBassAxiom, 'bass', tension, mosaicBar, profile)
                 : [];
             const gBass = renderPsybientBass(epoch, resChord, tension, profile, (n) => this.constrainBassOctave(n));
-            const bassSyncAccomp = accompEvents.filter(e => e.type === 'accompaniment');
+            // Не копируем эхо-стэбы в суб-бас — держим чёткий, упругий бас-рифф с филлами ShadowBassist.
             const finalBass = ShadowBassist.render(
-                bassSyncAccomp,
+                [],
                 hBass,
                 gBass,
                 (n) => this.constrainBassOctave(n),
@@ -298,9 +320,12 @@ export class PsybientBrain {
         }
 
         if (hints.melody) {
-            const rawMelodyTimbre = this.currentPreferredInstrument
-                || (tension > 0.68 ? profile.melodyPeakTimbre : profile.melodyDefaultTimbre);
-            instrumentOverrides.melody = resolveSemanticTimbre(rawMelodyTimbre, tension, 'melody', 'psybient');
+            const fallbackTimbre = tension > 0.68 ? profile.melodyPeakTimbre : profile.melodyDefaultTimbre;
+            const rawMelodyTimbre = this.currentPreferredInstrument || fallbackTimbre;
+            const resolvedTimbre = resolveSemanticTimbre(rawMelodyTimbre, tension, 'melody', 'psybient');
+            instrumentOverrides.melody = (PLAYABLE_MELODY_SAMPLERS.has(resolvedTimbre) || resolvedTimbre in UNIFIED_V2_REGISTRY)
+                ? resolvedTimbre
+                : fallbackTimbre;
 
             const melodyEvents = this.currentAxiom?.length > 0
                 ? this.renderHeritageLayer(resChord, epoch, this.currentAxiom, 'melody', tension, mosaicBar, profile)
@@ -358,7 +383,8 @@ export class PsybientBrain {
             // Бережно сохраняем синкопы аксиом (вместо старого отсева 80% нот).
             if (isAccomp && !isGolden && this.random.next() > p.accompKeepProb) return null;
 
-            const semitone = DEGREE_TO_SEMITONE[n.deg] || 0;
+            const rawSemitone = DEGREE_TO_SEMITONE[n.deg] || 0;
+            const semitone = snapSemitoneToYelloScale(rawSemitone, chord.chordType);
             const note = type === 'bass'
                 ? this.constrainBassOctave(chord.rootNote - 12 + semitone)
                 : this.wrapMelody(chord.rootNote + 12 + semitone, p);
@@ -383,23 +409,23 @@ export class PsybientBrain {
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
         
-        if (this.random.next() < 0.48) {
+        if (this.random.next() < 0.24) {
             events.push({
-                type: 'sfx' as any, note: 60, time: this.random.next() * 3, duration: 2.5, weight: 0.82, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
+                type: 'sfx' as any, note: 60, time: this.random.next() * 3, duration: 2.2, weight: 0.60, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
                 params: { rules: { categories: [
-                    { name: 'glass', weight: 0.24 },
-                    { name: 'laser', weight: 0.20 },
-                    { name: 'bongo', weight: 0.16 },
-                    { name: 'voice', weight: 0.14 },
-                    { name: 'wood', weight: 0.14 },
-                    { name: 'texture', weight: 0.12 }
+                    { name: 'wood', weight: 0.28 },
+                    { name: 'bongo', weight: 0.26 },
+                    { name: 'glass', weight: 0.22 },
+                    { name: 'texture', weight: 0.16 },
+                    { name: 'laser', weight: 0.05 },
+                    { name: 'voice', weight: 0.03 }
                 ] } }
             });
         }
 
-        if (epoch % 2 === 0 && this.random.next() < 0.85) {
+        if (epoch % 2 === 0 && this.random.next() < 0.52) {
             events.push({
-                type: 'sparkles' as any, note: 60, time: this.random.next() * 3.5, duration: 4.0, weight: 0.8, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato'
+                type: 'sparkles' as any, note: 60, time: this.random.next() * 3.5, duration: 3.2, weight: 0.62, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato'
             });
         }
         

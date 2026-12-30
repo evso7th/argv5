@@ -15,6 +15,11 @@ import type { TelecasterGuitarSampler } from './telecaster-guitar-sampler';
 import type { DarkTelecasterSampler } from './dark-telecaster-sampler';
 import type { CS80GuitarSampler } from './cs80-guitar-sampler';
 
+const isMobileDevice = typeof navigator !== 'undefined' && (
+    /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+);
+
 export class MelodySynthManagerV2 {
     private audioContext: AudioContext;
     private destination: AudioNode;
@@ -114,7 +119,7 @@ export class MelodySynthManagerV2 {
             this.activePresetName = presetName;
 
             if (oldInst) {
-                this.scheduleCleanup(oldInst, 5000, `loadInstrument-${Date.now()}`);
+                this.scheduleCleanup(oldInst, 2500, `loadInstrument-${Date.now()}`);
             }
         } catch (error) {
             // Error logged centrally
@@ -182,8 +187,8 @@ export class MelodySynthManagerV2 {
         
         if (!this.synth) return;
         
-        // Layering for dirty guitar feel
-        if (this.partName === 'melody' && (currentActive === 'guitar_muffLead' || currentActive === 'guitar_shineOn')) { 
+        // Layering for dirty guitar feel (desktop only to keep mobile audio light)
+        if (!isMobileDevice && this.partName === 'melody' && (currentActive === 'guitar_muffLead' || currentActive === 'guitar_shineOn')) { 
             this.blackAcousticSampler.schedule(notesToPlay, barStartTime, tempo, true);
         }
         
@@ -209,7 +214,7 @@ export class MelodySynthManagerV2 {
            // Если это сэмплер, гасим синт и переключаем флаг
            if (this.synth) {
                const old = this.synth;
-               this.scheduleCleanup(old, 5000, `to-sampler-${Date.now()}`);
+               this.scheduleCleanup(old, 2500, `to-sampler-${Date.now()}`);
                this.synth = null;
            }
            this.activePresetName = instrumentName;

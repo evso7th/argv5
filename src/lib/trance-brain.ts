@@ -95,13 +95,16 @@ export class TranceBrain {
     axiomHistory: string[], 
     selectedCompositionIds?: string[]
   ) {
+    const wasEmpty = !this.cloudAxioms || this.cloudAxioms.length === 0;
+    const anchorChanged = activeAnchorId !== undefined && activeAnchorId !== this.activeAnchorId;
+    const heritageChanged = (useHeritage ?? true) !== this.useHeritage;
     this.cloudAxioms = axioms || [];
     this.useHeritage = useHeritage ?? true;
     this.sessionAxiomHistory = axiomHistory || [];
     if (activeAnchorId !== undefined) this.activeAnchorId = activeAnchorId;
     if (this.activeAnchorId === null) this.sessionAnchorId = null;
     
-    if (this.cloudAxioms.length > 0 && this.useHeritage) {
+    if ((wasEmpty || anchorChanged || heritageChanged) && this.cloudAxioms.length > 0 && this.useHeritage) {
         this.soloistBusyUntilBar = -1;
     }
   }

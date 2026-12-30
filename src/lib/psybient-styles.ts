@@ -70,7 +70,7 @@ const STYLE_PROFILES: Record<PsybientStyleId, PsybientStyleProfile> = {
     hatOpenSample: 'drum_open_hh_top2',
     dubStabChance: 0.78,
     arpDensity: 0.78,
-    mutationPool: ['none', 'none', 'jitter'],
+    mutationPool: ['none'],
     swingTicks: 0.14,
   },
   zero_cult: {
@@ -96,7 +96,7 @@ const STYLE_PROFILES: Record<PsybientStyleId, PsybientStyleProfile> = {
     hatOpenSample: 'drum_open_hh_top2',
     dubStabChance: 0.80,
     arpDensity: 0.72,
-    mutationPool: ['none', 'inversion', 'jitter'],
+    mutationPool: ['none'],
     swingTicks: 0.12,
   },
   deepchord_fluxion: {
@@ -122,7 +122,7 @@ const STYLE_PROFILES: Record<PsybientStyleId, PsybientStyleProfile> = {
     hatOpenSample: 'drum_open_hh_top2',
     dubStabChance: 0.88,
     arpDensity: 0.68,
-    mutationPool: ['none', 'none', 'jitter'],
+    mutationPool: ['none'],
     swingTicks: 0.16,
   },
   claro_detroit: {
@@ -148,7 +148,7 @@ const STYLE_PROFILES: Record<PsybientStyleId, PsybientStyleProfile> = {
     hatOpenSample: 'drum_open_hh_top2',
     dubStabChance: 0.85,
     arpDensity: 0.84,
-    mutationPool: ['none', 'jitter', 'inversion'],
+    mutationPool: ['none'],
     swingTicks: 0.16,
   },
   kalya_monolake: {
@@ -174,7 +174,7 @@ const STYLE_PROFILES: Record<PsybientStyleId, PsybientStyleProfile> = {
     hatOpenSample: 'drum_25688__walter_odington__brushed-bell-hat',
     dubStabChance: 0.75,
     arpDensity: 0.66,
-    mutationPool: ['none', 'inversion', 'jitter'],
+    mutationPool: ['none'],
     swingTicks: 0.10,
   },
 };
@@ -389,70 +389,71 @@ export function renderPsybientBass(
   const root = chord.rootNote - 12;
   const third = chord.chordType === 'minor' ? 3 : 4;
   const fifth = 7;
-  const seventh = chord.chordType === 'minor' ? 10 : 11;
+  // Строгий электро-фанк в духе Yello: плоская септима в миноре, чистая квинта/октава/секста в мажоре (без maj7 и тритонов!).
+  const turn = chord.chordType === 'minor' ? 10 : 9;
   const barIn4 = ((epoch % 4) + 4) % 4;
 
   let steps: { t: number; iv: number; d: number; w: number; tech?: Technique }[];
 
   if (profile.bassStyle === 'dub_pulse') {
-    // Way Down Velvet: резинистый синкопированный электро-бас с паузами
+    // Way Down Velvet: гипнотический синкопированный октавно-квинтовый бас
     steps = barIn4 % 2 === 0
       ? [
           { t: 0, iv: 0, d: 1.0, w: 0.98, tech: 'pulse' },
-          { t: 1.5, iv: 12, d: 0.65, w: 0.78, tech: 'pulse' },
-          { t: 4.5, iv: 0, d: 0.9, w: 0.86, tech: 'pulse' },
-          { t: 7.5, iv: fifth, d: 1.0, w: 0.92, tech: 'pulse' },
-          { t: 10.5, iv: seventh, d: 0.75, w: 0.82, tech: 'pulse' },
+          { t: 1.5, iv: 12, d: 0.65, w: 0.80, tech: 'pulse' },
+          { t: 4.5, iv: 0, d: 0.9, w: 0.88, tech: 'pulse' },
+          { t: 7.5, iv: fifth, d: 0.95, w: 0.92, tech: 'pulse' },
+          { t: 10.5, iv: turn, d: 0.75, w: 0.84, tech: 'pulse' },
         ]
       : [
           { t: 0, iv: 0, d: 1.0, w: 0.98, tech: 'pulse' },
-          { t: 4.5, iv: third, d: 0.9, w: 0.84, tech: 'pulse' },
-          { t: 7.5, iv: 12, d: 0.75, w: 0.88, tech: 'pulse' },
-          { t: 9.75, iv: fifth, d: 0.7, w: 0.82, tech: 'pulse' },
+          { t: 4.5, iv: third, d: 0.85, w: 0.86, tech: 'pulse' },
+          { t: 7.5, iv: 12, d: 0.75, w: 0.90, tech: 'pulse' },
+          { t: 9.75, iv: fifth, d: 0.7, w: 0.84, tech: 'pulse' },
         ];
   } else if (profile.bassStyle === 'melodic_prog') {
-    // Way Down Midnight: упругий нуар-ход с хроматическим поворотом в 4-м такте
+    // Way Down Midnight: упругий нуар-рифф с чистым возвратом через квинту и терцию
     steps = barIn4 === 3
       ? [
           { t: 0, iv: 0, d: 0.95, w: 1.0, tech: 'pulse' },
-          { t: 4.5, iv: seventh, d: 0.85, w: 0.88, tech: 'pulse' },
-          { t: 7.5, iv: 6, d: 0.85, w: 0.90, tech: 'pulse' },
-          { t: 9, iv: fifth, d: 0.9, w: 0.92, tech: 'pulse' },
-          { t: 10.5, iv: 3, d: 0.75, w: 0.82, tech: 'pulse' },
+          { t: 4.5, iv: turn, d: 0.85, w: 0.88, tech: 'pulse' },
+          { t: 7.5, iv: fifth, d: 0.85, w: 0.92, tech: 'pulse' },
+          { t: 9, iv: third, d: 0.85, w: 0.88, tech: 'pulse' },
+          { t: 10.5, iv: 0, d: 0.75, w: 0.86, tech: 'pulse' },
         ]
       : [
           { t: 0, iv: 0, d: 1.0, w: 1.0, tech: 'pulse' },
-          { t: 2.25, iv: 12, d: 0.6, w: 0.74, tech: 'pulse' },
+          { t: 2.25, iv: 12, d: 0.6, w: 0.78, tech: 'pulse' },
           { t: 4.5, iv: 0, d: 0.85, w: 0.88, tech: 'pulse' },
           { t: 7.5, iv: fifth, d: 0.95, w: 0.92, tech: 'pulse' },
-          { t: 10.5, iv: seventh, d: 0.7, w: 0.82, tech: 'pulse' },
+          { t: 10.5, iv: turn, d: 0.7, w: 0.84, tech: 'pulse' },
         ];
   } else if (profile.bassStyle === 'deep_sub') {
     // Way Down Noir: лаконичный, глубоко дышащий саб под бочку
     steps = [
       { t: 0, iv: 0, d: 1.4, w: 1.0, tech: 'pulse' },
-      { t: 4.5, iv: 0, d: 0.8, w: 0.78, tech: 'pulse' },
+      { t: 4.5, iv: 0, d: 0.8, w: 0.80, tech: 'pulse' },
       { t: 6, iv: barIn4 % 2 === 1 ? fifth : 0, d: 1.3, w: 0.90, tech: 'pulse' },
-      { t: 10.5, iv: seventh, d: 0.75, w: 0.82, tech: 'pulse' },
+      { t: 10.5, iv: turn, d: 0.75, w: 0.82, tech: 'pulse' },
     ];
   } else if (profile.bassStyle === 'detroit_bounce') {
-    // Way Down Bounce: прыгучий октавный грув
+    // Way Down Bounce: прыгучий октавный электро-грув
     steps = [
       { t: 0, iv: 0, d: 0.85, w: 1.02, tech: 'pulse' },
-      { t: 1.5, iv: 12, d: 0.6, w: 0.80, tech: 'pulse' },
+      { t: 1.5, iv: 12, d: 0.6, w: 0.82, tech: 'pulse' },
       { t: 4.5, iv: 0, d: 0.75, w: 0.88, tech: 'pulse' },
       { t: 6, iv: third, d: 0.75, w: 0.86, tech: 'pulse' },
-      { t: 7.5, iv: 12, d: 0.6, w: 0.84, tech: 'pulse' },
+      { t: 7.5, iv: 12, d: 0.6, w: 0.86, tech: 'pulse' },
       { t: 9, iv: fifth, d: 0.85, w: 0.94, tech: 'pulse' },
-      { t: 10.5, iv: seventh, d: 0.65, w: 0.84, tech: 'pulse' },
+      { t: 10.5, iv: turn, d: 0.65, w: 0.84, tech: 'pulse' },
     ];
   } else {
-    // Way Down Shadow: тяжёлый нуар-пульс с редким тритоном
+    // Way Down Shadow: тяжёлый, чёткий нуар-пульс (без диссонантных тритонов)
     steps = [
       { t: 0, iv: 0, d: 1.45, w: 1.04, tech: 'pulse' },
-      { t: 4.5, iv: 0, d: 0.75, w: 0.82, tech: 'pulse' },
-      { t: 7.5, iv: barIn4 === 3 ? 6 : fifth, d: 1.1, w: 0.94, tech: 'pulse' },
-      { t: 10.5, iv: seventh, d: 0.8, w: 0.86, tech: 'pulse' },
+      { t: 4.5, iv: 0, d: 0.75, w: 0.84, tech: 'pulse' },
+      { t: 7.5, iv: barIn4 === 3 ? third : fifth, d: 1.1, w: 0.94, tech: 'pulse' },
+      { t: 10.5, iv: turn, d: 0.8, w: 0.86, tech: 'pulse' },
     ];
   }
 
@@ -486,33 +487,35 @@ export function renderDubChordStabs(
 ): FractalEvent[] {
   if (seededRand(seed + epoch, 211) > profile.dubStabChance) return [];
 
-  const root = chord.rootNote + 12;
-  const intervals = chord.chordType === 'minor' ? [0, 3, 7, 10] : [0, 4, 7, 11];
+  let root = chord.rootNote + 12;
+  while (root > 64) root -= 12;
+  while (root < 52) root += 12;
+  // Чистые упругие трезвучия без мутных maj7/min7 кластеров — классический Yello-стэб.
+  const intervals = chord.chordType === 'minor' ? [0, 3, 7] : [0, 4, 7];
   const events: FractalEvent[] = [];
 
-  // Короткий, игривый аналоговый стэб на слабой доле + пинг-понг эхо (dotted 8th!)
   const anchorTick = (epoch % 2 === 0) ? 1.5 : 4.5;
   const echoes = [0, 2.25, 4.5];
 
   echoes.forEach((delay, echoIdx) => {
     const t = anchorTick + delay;
     if (t >= TICKS_PER_BAR - 0.5) return;
-    const decay = Math.pow(0.58, echoIdx);
-    const voicing = echoIdx === 0 ? intervals : intervals.slice(0, 3);
+    const decay = Math.pow(0.56, echoIdx);
+    const voicing = echoIdx === 2 ? intervals.slice(0, 2) : intervals;
     voicing.forEach(iv => {
       events.push({
         type: 'accompaniment',
-        note: wrapPsybientNote(root + iv, profile),
+        note: root + iv,
         time: t * TICK_TO_BEAT,
-        duration: (echoIdx === 0 ? 0.48 : 0.36) * TICK_TO_BEAT,
-        weight: clamp((0.52 + tension * 0.14) * decay, 0.20, 0.72),
+        duration: (echoIdx === 0 ? 0.44 : 0.34) * TICK_TO_BEAT,
+        weight: clamp((0.50 + tension * 0.12) * decay, 0.20, 0.68),
         technique: 'hit' as Technique,
         dynamics: echoIdx === 0 ? 'mf' : 'p',
         phrasing: 'staccato' as Phrasing,
         pan: echoIdx === 0 ? -0.45 : (echoIdx === 1 ? 0.48 : -0.32),
         params: {
           attack: 0.010,
-          release: 0.45 + echoIdx * 0.18,
+          release: 0.40 + echoIdx * 0.16,
           isDubStab: true,
           echoTap: echoIdx,
         },
@@ -524,7 +527,7 @@ export function renderDubChordStabs(
 }
 
 /**
- * Пузырящееся аналоговое арпеджио с эхо-переброской (в духе Yello / Бориса Бланка).
+ * Разряженный акустический пианист в духе Yello: только чистые аккордовые опоры.
  */
 export function renderPsybientArpeggio(
   epoch: number,
@@ -533,25 +536,27 @@ export function renderPsybientArpeggio(
   profile: PsybientStyleProfile,
   seed: number
 ): FractalEvent[] {
-  // Разряженный пианист без фанатизма: дышащие паузы между тактами, 2–3 ноты на активный такт.
   const sparseChance = clamp(profile.arpDensity * 0.62, 0.36, 0.56);
   if (epoch % 2 === 1 && tension < 0.62 && seededRand(seed + epoch, 309) > 0.32) return [];
   if (seededRand(seed + epoch, 307) > sparseChance) return [];
 
-  const root = chord.rootNote + 12;
+  let root = chord.rootNote + 12;
+  while (root > 67) root -= 12;
+  while (root < 55) root += 12;
   const third = chord.chordType === 'minor' ? 3 : 4;
-  const seventh = chord.chordType === 'minor' ? 10 : 11;
-  const scale = [0, third, 7, seventh, 12, 12 + third];
+  // Чистые пентатонические/трезвучные ступени (без maj7 столкновений).
+  const scale = chord.chordType === 'minor' ? [0, third, 7, 10, 12] : [0, third, 7, 9, 12];
   const slots = epoch % 2 === 0 ? [1.5, 6.0, 9.75] : [3.0, 7.5, 10.5];
   const count = tension > 0.68 ? 3 : 2;
+  const barIn4 = ((epoch % 4) + 4) % 4;
 
   const events: FractalEvent[] = [];
   for (let i = 0; i < count; i++) {
     const t = slots[i];
-    const deg = scale[(i * 2 + epoch + calculateMusiNum(epoch, 19, seed, 2)) % scale.length];
+    const deg = scale[(i + barIn4) % scale.length];
     events.push({
       type: 'pianoAccompaniment',
-      note: wrapPsybientNote(root + deg, profile),
+      note: root + deg,
       time: t * TICK_TO_BEAT,
       duration: (i === count - 1 ? 1.8 : 1.1) * TICK_TO_BEAT,
       weight: clamp(0.40 + (i === 0 ? 0.06 : 0) + tension * 0.08, 0.34, 0.56),
@@ -561,17 +566,16 @@ export function renderPsybientArpeggio(
       pan: i % 2 === 0 ? -0.26 : 0.26,
       params: {
         attack: 0.012,
-        release: 0.95,
+        release: 0.90,
         isPsybientSparsePiano: true,
       },
     });
   }
 
-  // Изредка — тихий двухзвучный аккорд вместо арпеджио на 1-й или 3-й доле.
   if (seededRand(seed + epoch, 317) < 0.28) {
     events.push({
       type: 'pianoAccompaniment',
-      note: wrapPsybientNote(root + third, profile),
+      note: root + third,
       time: slots[0] * TICK_TO_BEAT,
       duration: 2.2 * TICK_TO_BEAT,
       weight: 0.36,
@@ -579,7 +583,7 @@ export function renderPsybientArpeggio(
       dynamics: 'p' as Dynamics,
       phrasing: 'legato' as Phrasing,
       pan: 0.14,
-      params: { attack: 0.014, release: 1.0, isPsybientSparsePiano: true },
+      params: { attack: 0.014, release: 0.95, isPsybientSparsePiano: true },
     });
   }
 
@@ -587,7 +591,8 @@ export function renderPsybientArpeggio(
 }
 
 /**
- * Лаконичный нуар-хук мелодии с выразительными паузами (в духе Yello "Way Down").
+ * Запоминающийся 4-тактовый синт-хук в духе Yello («Way Down» / «Oh Yeah» / «The Race»):
+ * цепкий повторяющийся мотив в чистой минорной/мажорной пентатонике, вместо случайных нот.
  */
 export function renderPsybientFallbackMelody(
   epoch: number,
@@ -596,37 +601,79 @@ export function renderPsybientFallbackMelody(
   profile: PsybientStyleProfile,
   seed: number
 ): FractalEvent[] {
-  const root = chord.rootNote + 12;
-  const scale = chord.chordType === 'minor' ? [0, 3, 5, 7, 10, 12] : [0, 2, 4, 7, 9, 11];
-  const noteCount = tension < 0.35 ? 2 : (tension > 0.68 ? 3 : 2);
-  const slotSet = [0, 4.5, 9];
+  const phraseIdx = Math.floor(epoch / 4);
+  const barIn4 = ((epoch % 4) + 4) % 4;
+  const isMinor = chord.chordType === 'minor';
 
-  const events: FractalEvent[] = [];
-  for (let i = 0; i < noteCount; i++) {
-    const idx = calculateMusiNum(epoch * 3 + i, 23, seed, scale.length);
-    const t = slotSet[i % slotSet.length];
-    const durTicks = i === noteCount - 1 ? 2.0 : 1.1;
-    events.push({
-      type: 'melody',
-      note: wrapPsybientNote(root + scale[idx], profile),
-      time: t * TICK_TO_BEAT,
-      duration: durTicks * TICK_TO_BEAT,
-      weight: clamp(0.76 + tension * 0.14, 0.72, 0.94),
-      technique: 'pick' as Technique,
-      dynamics: tension > 0.6 ? 'mf' : 'mp',
-      phrasing: 'staccato' as Phrasing,
-      params: {
-        attack: profile.melodyAttack,
-        release: profile.melodyRelease,
-      },
-    });
+  let baseRoot = chord.rootNote + 12;
+  while (baseRoot > 69) baseRoot -= 12;
+  while (baseRoot < 57) baseRoot += 12;
+
+  const third = isMinor ? 3 : 4;
+  const fifth = 7;
+  const color = isMinor ? 10 : 9;
+  const archetype = Math.floor(seededRand(seed + phraseIdx * 17, 613) * 4);
+
+  type HookStep = { t: number; iv: number; d: number; w: number; tech?: Technique };
+  let steps: HookStep[] = [];
+
+  if (archetype === 0) {
+    // 1. Way Down Noir Hook: лаконичный вопрос-ответ с фирменными паузами
+    steps = barIn4 === 0
+      ? [{ t: 0, iv: 0, d: 1.5, w: 0.88 }, { t: 4.5, iv: fifth, d: 1.2, w: 0.92 }, { t: 7.5, iv: third, d: 1.8, w: 0.86 }]
+      : barIn4 === 1
+        ? [{ t: 1.5, iv: fifth, d: 1.2, w: 0.88 }, { t: 4.5, iv: color, d: 1.5, w: 0.94 }, { t: 9, iv: fifth, d: 1.8, w: 0.86 }]
+        : barIn4 === 2
+          ? [{ t: 0, iv: 12, d: 1.8, w: 0.96 }, { t: 4.5, iv: color, d: 1.0, w: 0.88 }, { t: 7.5, iv: fifth, d: 1.8, w: 0.90 }]
+          : [{ t: 0, iv: third, d: 1.2, w: 0.86 }, { t: 4.5, iv: 0, d: 3.0, w: 0.90 }];
+  } else if (archetype === 1) {
+    // 2. Boris Blank Bounce: игривая октавно-квинтовая перекличка
+    steps = barIn4 % 2 === 0
+      ? [{ t: 0, iv: fifth, d: 0.9, w: 0.88 }, { t: 3, iv: fifth, d: 0.9, w: 0.82 }, { t: 6, iv: color, d: 1.2, w: 0.92 }, { t: 9, iv: 12, d: 1.5, w: 0.94 }]
+      : barIn4 === 1
+        ? [{ t: 0, iv: color, d: 1.0, w: 0.90 }, { t: 4.5, iv: fifth, d: 1.5, w: 0.88 }, { t: 9, iv: third, d: 1.5, w: 0.84 }]
+        : [{ t: 0, iv: fifth, d: 1.0, w: 0.88 }, { t: 3, iv: third, d: 1.0, w: 0.84 }, { t: 6, iv: 0, d: 2.8, w: 0.90 }];
+  } else if (archetype === 2) {
+    // 3. Midnight Cruise: широкая, уверенная мелодия поверх электро-грува
+    steps = barIn4 === 0
+      ? [{ t: 0, iv: third, d: 2.2, w: 0.88 }, { t: 6, iv: fifth, d: 2.5, w: 0.92 }]
+      : barIn4 === 1
+        ? [{ t: 0, iv: fifth, d: 2.0, w: 0.90 }, { t: 4.5, iv: color, d: 2.2, w: 0.94 }]
+        : barIn4 === 2
+          ? [{ t: 0, iv: 12, d: 2.4, w: 0.96 }, { t: 6, iv: fifth, d: 2.2, w: 0.88 }]
+          : [{ t: 0, iv: third, d: 1.5, w: 0.84 }, { t: 4.5, iv: 0, d: 3.2, w: 0.90 }];
+  } else {
+    // 4. Electro Staccato Call: чёткий танцевальный хук на 4 ноты
+    steps = barIn4 % 2 === 0
+      ? [{ t: 1.5, iv: 0, d: 0.8, w: 0.86 }, { t: 3, iv: third, d: 0.8, w: 0.88 }, { t: 6, iv: fifth, d: 1.2, w: 0.94 }, { t: 9.75, iv: color, d: 1.0, w: 0.90 }]
+      : [{ t: 1.5, iv: fifth, d: 0.9, w: 0.90 }, { t: 4.5, iv: third, d: 1.0, w: 0.86 }, { t: 7.5, iv: 0, d: 2.0, w: 0.92 }];
   }
-  return events;
+
+  const phraseMin = Math.min(...steps.map(s => baseRoot + s.iv));
+  const phraseMax = Math.max(...steps.map(s => baseRoot + s.iv));
+  let shift = 0;
+  if (phraseMin < profile.melodyFloor) shift = 12;
+  else if (phraseMax > profile.melodyCeiling) shift = -12;
+
+  return steps.map((s) => ({
+    type: 'melody',
+    note: baseRoot + s.iv + shift,
+    time: s.t * TICK_TO_BEAT,
+    duration: s.d * TICK_TO_BEAT,
+    weight: clamp(s.w * (0.94 + tension * 0.08), 0.78, 0.98),
+    technique: (s.tech || 'pick') as Technique,
+    dynamics: tension > 0.6 ? 'mf' : 'mp',
+    phrasing: 'legato' as Phrasing,
+    params: {
+      attack: profile.melodyAttack,
+      release: profile.melodyRelease,
+      isYelloHook: true,
+    },
+  }));
 }
 
 /**
- * Гармонический слой (богатые пэды Deepchord/Fluxion, оркестровая скрипка Kalya/Zero Cult,
- * мягкое родес-дыхание Claro Intelecto).
+ * Разряженный гармонический слой — только чистые трезвучия (никаких уменьшённых [0,3,6] и maj7).
  */
 export function renderPsybientHarmony(
   epoch: number,
@@ -635,15 +682,15 @@ export function renderPsybientHarmony(
   profile: PsybientStyleProfile,
   seed: number
 ): { events: FractalEvent[]; timbre: string } | null {
-  // Разряженные аккорды с паузами между тактами, без перегруза микса.
   if (epoch % 2 === 1 && tension < 0.72) return null;
   if (seededRand(seed + epoch, 401) > profile.harmonyChance) return null;
 
   const timbreIdx = calculateMusiNum(Math.floor(epoch / 4), 29, seed, profile.harmonyTimbres.length);
   const timbre = profile.harmonyTimbres[timbreIdx];
-  const root = chord.rootNote + 12;
+  let root = chord.rootNote + 12;
+  while (root > 64) root -= 12;
+  while (root < 52) root += 12;
   const third = chord.chordType === 'minor' ? 3 : 4;
-  const seventh = chord.chordType === 'minor' ? 10 : 11;
   const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   const pc = ((chord.rootNote % 12) + 12) % 12;
   const chordName = names[pc] + (chord.chordType === 'minor' ? 'm' : '');
@@ -651,7 +698,7 @@ export function renderPsybientHarmony(
   if (timbre === 'guitarChords' || timbre === 'yamahaChords') {
     const events: FractalEvent[] = [{
       type: 'harmony',
-      note: wrapPsybientNote(root, profile),
+      note: root,
       time: epoch % 4 === 2 ? 1.0 : 0,
       duration: 2.9,
       weight: clamp(profile.harmonyWeight + tension * 0.08, 0.36, 0.60),
@@ -664,24 +711,24 @@ export function renderPsybientHarmony(
     return { events, timbre };
   }
 
-  // На тёплых пэдах/родесе/скрипках — мягкое дышащее тризвучие (без нагромождения).
-  const intervals = (profile.id === 'kalya_monolake' && tension > 0.70)
-    ? [0, 3, 6]
-    : [0, third, 7, ...(tension > 0.60 ? [seventh] : [])];
+  // Чистое, собранное трезвучие (опционально b7 только в миноре при высоком напряжении).
+  const intervals = (chord.chordType === 'minor' && tension > 0.72)
+    ? [0, third, 7, 10]
+    : [0, third, 7];
 
   const events: FractalEvent[] = intervals.map((iv, i) => ({
     type: 'harmony',
-    note: wrapPsybientNote(root + iv, profile),
-    time: i === 0 ? 0 : 0.14 * i,
-    duration: 3.3,
-    weight: clamp(profile.harmonyWeight + tension * 0.08 - i * 0.04, 0.30, 0.60),
+    note: root + iv,
+    time: i === 0 ? 0 : 0.08 * i,
+    duration: 3.1,
+    weight: clamp(profile.harmonyWeight + tension * 0.06 - i * 0.04, 0.28, 0.56),
     technique: 'swell' as Technique,
     dynamics: tension > 0.68 ? 'mf' : 'p',
     phrasing: 'legato' as Phrasing,
     chordName,
     params: {
-      attack: timbre === 'violin' ? 0.50 : 0.28,
-      release: 1.8,
+      attack: timbre === 'violin' ? 0.45 : 0.24,
+      release: 1.4,
       chordName,
       psybientHarmony: true,
     },

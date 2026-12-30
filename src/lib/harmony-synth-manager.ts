@@ -24,6 +24,7 @@ export class HarmonySynthManager {
 
     private synth: any | null = null;
     private activeSynthPreset: string = 'none';
+    private isChangingSynth = false;
     private cleanupControllers: Set<AbortController> = new Set();
 
     constructor(audioContext: AudioContext, destination: AudioNode) {
@@ -82,24 +83,33 @@ export class HarmonySynthManager {
     }
 
     private async loadSynth(presetName: string) {
+        if (this.isChangingSynth) return;
+        this.isChangingSynth = true;
+
         if (this.synth) {
             const oldSynth = this.synth;
-            this.scheduleCleanup(oldSynth, 10000);
+            this.scheduleCleanup(oldSynth, 2500);
             this.synth = null;
         }
 
         const mappedName = V1_TO_V2_PRESET_MAP[presetName] || presetName;
         const preset = V2_PRESETS[mappedName as keyof typeof V2_PRESETS];
-        if (!preset) return;
+        if (!preset) {
+            this.isChangingSynth = false;
+            return;
+        }
 
         try {
-            this.synth = await buildMultiInstrument(this.audioContext, {
+            const nextSynth = await buildMultiInstrument(this.audioContext, {
                 type: (preset as any).type || 'synth',
                 preset: preset,
                 output: this.destination
             });
+            this.synth = nextSynth;
             this.activeSynthPreset = presetName;
-        } catch (e) {}
+        } catch (e) {} finally {
+            this.isChangingSynth = false;
+        }
     }
 
     public async schedule(events: FractalEvent[], barStartTime: number, tempo: number, instrumentHint?: string, barCount: number = 0) {

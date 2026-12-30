@@ -4,6 +4,7 @@ import { GUITAR_PATTERNS } from './assets/guitar-patterns';
 import { dbToGain } from './guitar-loudness';
 import { vault } from './audio-cache';
 import { getSharedCurve, createOverdriveCurve } from './dsp-curves';
+import { sharedTelecasterBufferCache } from './telecaster-guitar-sampler';
 
 /**
  * @fileOverview Сэмплер Dark Telecaster V6.4 — "Leak Resilience".
@@ -50,7 +51,7 @@ export class DarkTelecasterSampler {
 
         this.overdrive = this.audioContext.createWaveShaper();
         this.overdrive.curve = getSharedCurve('overdrive-042', () => createOverdriveCurve(0.42));
-        this.overdrive.oversample = isMobile ? 'none' : '4x';
+        this.overdrive.oversample = 'none';
 
         this.toneFilter = this.audioContext.createBiquadFilter();
         this.toneFilter.type = 'lowpass';
@@ -80,14 +81,18 @@ export class DarkTelecasterSampler {
     }
 
     private enforceSamplerQuota(maxAllowed = 12) {
-        if (this.activeSources.size < maxAllowed) return;
-        const oldest = this.activeSources.values().next().value;
-        if (oldest) {
-            try { 
-                // #ЗАЧЕМ: Мы НЕ обнуляем onended. stop() вызовет штатную очистку в playSample.
-                oldest.stop(); 
-            } catch (e) {
+        while (this.activeSources.size >= maxAllowed) {
+            const oldest = this.activeSources.values().next().value;
+            if (!oldest) break;
+            const cleanup = this.activeCleanups.get(oldest);
+            try {
+                oldest.onended = null;
+                oldest.stop();
+            } catch (e) {}
+            if (cleanup) cleanup();
+            else {
                 this.activeSources.delete(oldest);
+                this.activeCleanups.delete(oldest);
             }
         }
     }
@@ -139,7 +144,12 @@ export class DarkTelecasterSampler {
         this.isLoading = true;
 
         try {
-            const loadedBuffers = new Map<number, AudioBuffer>();
+            let loadedBuffers = sharedTelecasterBufferCache.get(this.audioContext);
+            if (!loadedBuffers) {
+                loadedBuffers = new Map<number, AudioBuffer>();
+                sharedTelecasterBufferCache.set(this.audioContext, loadedBuffers);
+            }
+            const targetBuffers = loadedBuffers;
             const loadSample = async (url: string) => {
                 const arrayBuffer = await vault.fetch(url);
                 if (!arrayBuffer) return null;
@@ -148,14 +158,14 @@ export class DarkTelecasterSampler {
             
             const notePromises = Object.entries(sampleMap).map(async ([key, url]) => {
                 const midi = this.keyToMidi(key);
-                if (midi) {
+                if (midi && !targetBuffers.has(midi)) {
                     const buffer = await loadSample(url);
-                    if (buffer) loadedBuffers.set(midi, buffer);
+                    if (buffer) targetBuffers.set(midi, buffer);
                 }
             });
 
             await Promise.all(notePromises);
-            this.instruments.set(instrumentName, { buffers: loadedBuffers });
+            this.instruments.set(instrumentName, { buffers: targetBuffers });
             this.isInitialized = true;
             this.isLoading = false;
             return true;

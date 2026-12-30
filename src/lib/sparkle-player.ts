@@ -191,12 +191,19 @@ export class SparklePlayer {
     }
 
     private enforceSamplerQuota(maxAllowed = 24) {
-        if (this.activeSources.size < maxAllowed) return;
-        const oldest = this.activeSources.values().next().value;
-        if (oldest) {
-            try { 
-                oldest.stop(); 
+        while (this.activeSources.size >= maxAllowed) {
+            const oldest = this.activeSources.values().next().value;
+            if (!oldest) break;
+            const cleanup = this.activeCleanups.get(oldest);
+            try {
+                oldest.onended = null;
+                oldest.stop();
             } catch (e) {}
+            if (cleanup) cleanup();
+            else {
+                this.activeSources.delete(oldest);
+                this.activeCleanups.delete(oldest);
+            }
         }
     }
 

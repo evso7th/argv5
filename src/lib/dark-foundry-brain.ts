@@ -94,11 +94,14 @@ export class DarkFoundryBrain {
     }
 
     public updateCloudAxioms(axioms: any[], activeAnchorId?: string | null, useHeritage?: boolean, axiomHistory?: string[]) {
+        const wasEmpty = !this.cloudAxioms || this.cloudAxioms.length === 0;
+        const anchorChanged = activeAnchorId !== undefined && activeAnchorId !== this.activeAnchorId;
+        const heritageChanged = useHeritage !== undefined && useHeritage !== this.useHeritage;
         this.cloudAxioms = axioms || [];
         if (activeAnchorId !== undefined) this.activeAnchorId = activeAnchorId;
         if (useHeritage !== undefined) this.useHeritage = useHeritage;
         if (axiomHistory !== undefined) this.sessionAxiomHistory = axiomHistory || [];
-        if (this.cloudAxioms.length > 0 && this.useHeritage) this.soloistBusyUntilBar = -1;
+        if ((wasEmpty || anchorChanged || heritageChanged) && this.cloudAxioms.length > 0 && this.useHeritage) this.soloistBusyUntilBar = -1;
     }
 
     private wrapMelody(midi: number, profile?: FoundryStyleProfile): number {

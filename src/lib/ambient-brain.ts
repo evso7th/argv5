@@ -99,13 +99,18 @@ export class AmbientBrain {
     }
 
     public updateCloudAxioms(axioms: any[], activeAnchorId: string | null, useHeritage: boolean, axiomHistory: string[], selectedCompositionIds?: string[]) {
+        const wasEmpty = !this.config.cloudAxioms || this.config.cloudAxioms.length === 0;
+        const anchorChanged = (activeAnchorId ?? null) !== (this.config.activeAnchorId ?? null);
+        const heritageChanged = (useHeritage ?? true) !== (this.config.useHeritage ?? true);
         this.config.cloudAxioms = axioms || [];
         this.config.activeAnchorId = activeAnchorId ?? null;
         this.config.useHeritage = useHeritage ?? true;
         this.sessionAxiomHistory = axiomHistory || [];
         this.config.selectedCompositionIds = selectedCompositionIds || [];
         if (this.config.activeAnchorId === null) this.sessionAnchorId = null;
-        if (this.config.cloudAxioms.length > 0 && this.config.useHeritage) this.soloistBusyUntilBar = -1;
+        if ((wasEmpty || anchorChanged || heritageChanged) && this.config.cloudAxioms.length > 0 && this.config.useHeritage) {
+            this.soloistBusyUntilBar = -1;
+        }
     }
 
     private constrainBassOctave(midi: number): number {
@@ -190,6 +195,7 @@ export class AmbientBrain {
                 }
             }
         }
+        this.soloistBusyUntilBar = epoch + 4;
         return undefined;
     }
 
