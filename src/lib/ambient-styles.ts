@@ -1,14 +1,11 @@
 /**
- * @fileOverview Ambient / Psychedelic Prog-Ambient Style Profiles V1.0
- * #ЗАЧЕМ: Превращает Ambient из пустых текстур в психоделический прог-эмбиент
- *         (в духе Pink Floyd «Shine On You Crazy Diamond», Manfred Mann «Give Me the Good Earth»,
- *         Camel, Tangerine Dream, Klaus Schulze):
- *         - accompaniment      = широкие тёплые пэды и аккорды (фундамент / ландшафт)
- *         - pianoAccompaniment = медленные прог-арпеджио / Rhodes / органное дыхание
- *         - melody             = парящая певучая психоделическая + прог-линия (до A5–C6)
- *         - harmony            = ТОЛЬКО «перчик»: теневая ритм-гитара (guitarChords / yamahaChords / telecasterChords)
- *         - drums              = почти полная замена ударных на живую ритмическую перкуссию
- *                                (perc, tube, cymbal_bell, cowbell, brush, мягкие томы)
+ * @fileOverview Ambient / Psychedelic Prog-Ambient Style Profiles V1.1
+ * #ЧТО: Профили психоделического прог-эмбиента с игрой «одним пальцем» в обеих руках аккомпанемента
+ *       и более плавным затуханием мелодической линии.
+ * #ЗАЧЕМ: Пэды со сверхдлинным сустейном/релизом при наслоении 3–4 аккордов перегружали движок.
+ * #ЭФФЕКТ: В каждом такте `accompaniment` звучит 1 чистый поющий тон пэда (корень/квинта/терция по кругу),
+ *          арпеджио и пробежки `pianoAccompaniment` помечены `isOneFinger: true, hand: 'right'`,
+ *          а релиз мелодии поднят до `2.8s` без жёсткого обрыва.
  */
 
 import type { FractalEvent, GhostChord, Mood } from '@/types/music';
@@ -260,33 +257,40 @@ export function renderAmbientPadChords(
   const isMinor = chord.chordType === 'minor';
   const third = isMinor ? 3 : 4;
 
-  // Прозрачное 3-голосное трезвучие (корень + квинта + терция) без мутного нагромождения 7/9/b5.
-  // Строго ниже мелодии (C3–A4), короткий чистый хвост, чтобы аккорды не смешивались между тактами.
+  // Один поющий голос пэда за такт (левая рука «одним пальцем»): чередуем корень / квинту / терцию.
+  // Исключает наслоение 3–4 аккордов на пэдах со сверхдлинным сустейном и релизом.
   const intervals = [0, 7, third];
+  const cycleIdx = ((epoch % intervals.length) + intervals.length) % intervals.length;
+  const iv = intervals[cycleIdx];
   const wrapPad = (midi: number) => {
     let n = midi;
     while (n > 69) n -= 12;
     while (n < 48) n += 12;
     return n;
   };
+  const panCycle = [0, -0.22, 0.22];
 
-  return intervals.map((iv, idx) => ({
-    type: 'accompaniment',
-    note: wrapPad(root + iv),
-    time: idx * 0.03,
-    duration: 3.4,
-    weight: clamp(profile.padWeight + tension * 0.04 - idx * 0.05, 0.26, 0.50),
-    technique: 'swell' as Technique,
-    dynamics: 'p' as Dynamics,
-    phrasing: 'legato' as Phrasing,
-    pan: idx === 0 ? 0 : (idx === 1 ? -0.28 : 0.28),
-    params: {
-      attack: 0.42 + idx * 0.05,
-      release: 1.55,
-      isAmbientPad: true,
-      seedOffset: seededRand(seed + epoch, 11 + idx),
+  return [
+    {
+      type: 'accompaniment',
+      note: wrapPad(root + iv),
+      time: 0,
+      duration: 2.8,
+      weight: clamp(profile.padWeight + tension * 0.04, 0.28, 0.50),
+      technique: 'swell' as Technique,
+      dynamics: 'p' as Dynamics,
+      phrasing: 'legato' as Phrasing,
+      pan: panCycle[cycleIdx],
+      params: {
+        attack: 0.35,
+        release: 1.15,
+        isAmbientPad: true,
+        isOneFinger: true,
+        hand: 'left',
+        seedOffset: seededRand(seed + epoch, 11),
+      },
     },
-  }));
+  ];
 }
 
 /**
@@ -321,7 +325,7 @@ export function renderAmbientArpeggio(
       type: 'pianoAccompaniment',
       note: safeMidi,
       time: beat,
-      duration: 0.85,
+      duration: 0.75,
       weight: clamp(0.28 + tension * 0.07, 0.24, 0.42),
       technique: 'swell' as Technique,
       dynamics: 'p' as Dynamics,
@@ -329,8 +333,10 @@ export function renderAmbientArpeggio(
       pan: i % 2 === 0 ? -0.38 : 0.38,
       params: {
         attack: 0.025,
-        release: 0.95,
+        release: 0.75,
         isAmbientArp: true,
+        isOneFinger: true,
+        hand: 'right',
       },
     };
   });
@@ -482,7 +488,7 @@ export function renderAmbientFallbackMelody(
     phrasing: 'legato' as Phrasing,
     params: {
       attack: Math.min(profile.melodyAttack, 0.025),
-      release: Math.min(profile.melodyRelease, 1.6),
+      release: Math.min(profile.melodyRelease, 2.8),
       isAmbientSingingTheme: true,
       themeArchetype: archetype,
     },
@@ -828,9 +834,11 @@ export function renderAmbientPianoRun(
       pan: -0.4 + (i / Math.max(1, steps.length - 1)) * 0.8,
       params: {
         attack: 0.015,
-        release: 1.25,
+        release: 0.65,
         isAmbientMischief: true,
         mischiefKind: 'piano_run',
+        isOneFinger: true,
+        hand: 'right',
       },
     }));
 

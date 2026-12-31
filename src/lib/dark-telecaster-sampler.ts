@@ -7,8 +7,13 @@ import { getSharedCurve, createOverdriveCurve } from './dsp-curves';
 import { sharedTelecasterBufferCache } from './telecaster-guitar-sampler';
 
 /**
- * @fileOverview Сэмплер Dark Telecaster V6.4 — "Leak Resilience".
- * #ЗАЧЕМ: Устранение утечки GainNode (PLAN №3901).
+ * @fileOverview Сэмплер Dark Telecaster V6.5 — "Smooth Release & Leak-Free Dispose".
+ * #ЗАЧЕМ: Устранение утечки узлов графа при размонтировании, раздутия AudioParamTimeline и обрыва хвостов мелодии.
+ * #ЧТО:
+ *   - В `setOutputTrim()` и `setPreampGain()` добавлен `cancelScheduledValues(now)`.
+ *   - В `playSample()` релиз растягивается до `5.0s` (ПК, хвост до `7.0s`) с `tau = fadeLen / 5.0` (-43.5 dB к `stopTime`).
+ *   - В `dispose()` добавлены пропущенные `this.overdrive.disconnect()` и `this.toneFilter.disconnect()`.
+ * #ЭФФЕКТ: Полное освобождение аудиографа и плавное естественное затухание гитарного соло.
  */
 
 type SamplerInstrument = {
@@ -98,13 +103,17 @@ export class DarkTelecasterSampler {
     }
 
     public setOutputTrim(db: number) {
-        if (isFinite(db)) this.outputTrim.gain.setTargetAtTime(dbToGain(db), this.audioContext.currentTime, 0.02);
+        if (!isFinite(db)) return;
+        const now = this.audioContext.currentTime;
+        this.outputTrim.gain.cancelScheduledValues(now);
+        this.outputTrim.gain.setTargetAtTime(dbToGain(db), now, 0.02);
     }
 
     public setPreampGain(gain: number) {
-        if (isFinite(gain)) {
-            this.preamp.gain.setTargetAtTime(gain, this.audioContext.currentTime, 0.02);
-        }
+        if (!isFinite(gain)) return;
+        const now = this.audioContext.currentTime;
+        this.preamp.gain.cancelScheduledValues(now);
+        this.preamp.gain.setTargetAtTime(gain, now, 0.02);
     }
 
     async init(): Promise<boolean> {
@@ -238,14 +247,23 @@ export class DarkTelecasterSampler {
 
         source.connect(gainNode).connect(this.preamp);
 
-        const playbackRate = Math.pow(2, (targetMidi - sampleMidi) / 12);
-        source.playbackRate.value = isFinite(playbackRate) ? playbackRate : 1.0;
+        const pitchRate = Math.pow(2, (targetMidi - sampleMidi) / 12);
+        const safeRate = isFinite(pitchRate) && pitchRate > 0 ? pitchRate : 1.0;
+        source.playbackRate.value = safeRate;
 
         gainNode.gain.setValueAtTime(0, playTime);
         gainNode.gain.linearRampToValueAtTime(velocity, playTime + 0.022);
-        
-        const stopTime = playTime + 6.0;
-        gainNode.gain.setTargetAtTime(0.0001, playTime + duration, 0.8);
+
+        const bufDur = isFinite(buffer.duration) && buffer.duration > 0 ? buffer.duration / safeRate : 5.0;
+        const maxTotalSec = isMobile ? 5.0 : Math.max(5.0, Math.min(Math.max(bufDur, 5.0), 7.0));
+        const safeDur = Math.max(0.05, isFinite(duration) ? duration : 1.0);
+        const releaseStartOffset = Math.min(safeDur, Math.max(0.05, maxTotalSec - (isMobile ? 0.6 : 1.2)));
+        const releaseStart = playTime + releaseStartOffset;
+        const stopOffset = Math.min(maxTotalSec, releaseStartOffset + (isMobile ? 1.8 : 5.0));
+        const stopTime = playTime + stopOffset;
+        const fadeLen = Math.max(0.25, stopTime - releaseStart);
+        const releaseTau = fadeLen / 5.0;
+        gainNode.gain.setTargetAtTime(0.0001, releaseStart, releaseTau);
 
         source.start(playTime);
         source.stop(stopTime);
@@ -297,6 +315,8 @@ export class DarkTelecasterSampler {
         this.stopAll();
         this.preamp.disconnect();
         this.hpf.disconnect();
+        this.overdrive.disconnect();
+        this.toneFilter.disconnect();
         this.delay.disconnect();
         this.feedbackGain.disconnect();
         this.delayMix.disconnect();

@@ -9,15 +9,15 @@
  *       - жёсткая защита инвариантов (полифония рук и обязательная мелодия).
  * #ЗАЧЕМ: Сделать музыку более красивой, уникальной и верной жанру/настроению при нулевой
  *         переделке работающего ядра и мгновенном 1-в-1 откате через флаг `enabled: false`.
- * #ЭФФЕКТ: При включённых флагах темы рождаются из совместимых доноров и отбираются по красоте;
- *          при выключении `enabled` возвращается исходный массив событий без единого изменения.
+ * #ЭФФЕКТ: Веса кроссовера и арбитра калибруются отдельно под жанр и настроение, с анти-фальшь гейтом
+ *          консонанса и дедупликацией слотов; при выключении `enabled` возвращается исходный результат 1-в-1.
  */
 
 import type { FractalEvent, Genre, GhostChord, Mood } from '@/types/music';
 import {
   DEFAULT_GENETICS_FLAGS,
   SCALE_TEMPLATES_BY_MOOD_GROUP,
-  getGeneticsProfile,
+  getResolvedGeneticsProfile,
   getMoodGroup,
   isGenreCompatible,
   type CrossoverStrategy,
@@ -177,16 +177,17 @@ function cloneEvent(e: FractalEvent): FractalEvent {
 }
 
 function parseAxiomNotes(axiom: any): Array<{ t: number; d: number; semitone: number }> {
-  if (!axiom || !axiom.phrase) return [];
+  if (!axiom || !Array.isArray(axiom.phrase) || axiom.phrase.length === 0) return [];
   try {
-    const decompressed = decompressCompactPhrase(axiom.phrase);
-    if (!Array.isArray(decompressed)) return [];
-    return decompressed
-      .filter((n) => n && typeof n.t === 'number')
+    const isObjectPhrase = typeof axiom.phrase[0] === 'object' && axiom.phrase[0] !== null;
+    const rawList = isObjectPhrase ? axiom.phrase : decompressCompactPhrase(axiom.phrase);
+    if (!Array.isArray(rawList)) return [];
+    return rawList
+      .filter((n) => n && typeof n.t === 'number' && isFinite(n.t))
       .map((n) => ({
         t: n.t,
         d: Math.max(0.5, Number(n.d) || 1),
-        semitone: DEGREE_TO_SEMITONE[n.deg] ?? 0,
+        semitone: typeof n.deg === 'number' ? n.deg : (DEGREE_TO_SEMITONE[n.deg] ?? 0),
       }))
       .sort((a, b) => a.t - b.t);
   } catch {
@@ -422,8 +423,81 @@ function crossoverCallResponse(
     };
   });
 
-  const combined = [...callHalf, ...response];
-  return combined.length > 0 ? combined : sorted;
+  const merged = [...callHalf, ...response].sort((a, b) => a.time - b.time);
+  // Исключаем случайное наслоение нот в одном и том же слоте (< 0.06 доли).
+  const deduped: FractalEvent[] = [];
+  for (const ev of merged) {
+    const prev = deduped[deduped.length - 1];
+    if (prev && Math.abs(ev.time - prev.time) < 0.06) {
+      if ((ev.weight ?? 0) > (prev.weight ?? 0)) deduped[deduped.length - 1] = ev;
+      continue;
+    }
+    deduped.push(ev);
+  }
+  return deduped.length > 0 ? deduped : sorted;
+}
+
+function measureConsonance(
+  sorted: FractalEvent[],
+  bassNotes: number[],
+  rootPc: number,
+  profile: GenreGeneticsProfile,
+  chordPcs: Set<number>
+): number {
+  if (sorted.length === 0) return 0;
+  let consSum = 0;
+  for (const e of sorted) {
+    const notePc = mod12(e.note);
+    const relRoot = mod12(e.note - rootPc);
+    const beatPos = e.time % 4;
+    const strong = Math.abs(beatPos) < 0.25 || Math.abs(beatPos - 2) < 0.25;
+    let s = 0.55;
+    if (chordPcs.has(notePc)) s = 1.0;
+    else if (CONSONANT_INTERVALS.has(relRoot)) s = 0.85;
+    else if (profile.allowBlueNotes && BLUE_INTERVALS.has(relRoot)) s = 0.88;
+    else if (relRoot === 1 || relRoot === 11) s = strong ? 0.15 : 0.45;
+    else if (relRoot === 6) s = profile.allowBlueNotes ? 0.82 : (strong ? 0.25 : 0.55);
+
+    if (bassNotes.length > 0) {
+      const nearestBass = bassNotes[0];
+      const ivBass = mod12(e.note - nearestBass);
+      if (strong && (ivBass === 1 || ivBass === 11)) s *= 0.65;
+    }
+    consSum += s;
+  }
+  return consSum / sorted.length;
+}
+
+function pickWeightedMutationKeys(
+  weights: Record<DiatonicMutationStrategy, number>,
+  count: number,
+  rng: () => number
+): DiatonicMutationStrategy[] {
+  const pool: Array<{ key: DiatonicMutationStrategy; w: number }> = ([
+    'diatonic_inversion',
+    'octave_echo',
+    'chord_tone_pull',
+    'passing_tone',
+    'gentle_jitter',
+    'rhythmic_stretch',
+  ] as DiatonicMutationStrategy[])
+    .map((key) => ({ key, w: Math.max(0, weights[key] || 0) }))
+    .filter((item) => item.w > 0);
+
+  const picked: DiatonicMutationStrategy[] = [];
+  for (let i = 0; i < count && pool.length > 0; i++) {
+    const total = pool.reduce((s, item) => s + item.w, 0);
+    if (total <= 0) break;
+    let r = rng() * total;
+    let idx = 0;
+    for (; idx < pool.length - 1; idx++) {
+      r -= pool[idx].w;
+      if (r <= 0) break;
+    }
+    picked.push(pool[idx].key);
+    pool.splice(idx, 1);
+  }
+  return picked;
 }
 
 export function scoreMelodyCandidate(
@@ -440,26 +514,7 @@ export function scoreMelodyCandidate(
   const w = profile.arbiterWeights;
 
   // 1. Консонанс с аккордом и басом (уважаем блюзовые ступени там, где это по жанру).
-  let consSum = 0;
-  for (const e of sorted) {
-    const relRoot = mod12(e.note - rootPc);
-    const beatPos = e.time % 4;
-    const strong = Math.abs(beatPos) < 0.25 || Math.abs(beatPos - 2) < 0.25;
-    let s = 0.55;
-    if (chordPcs.has(relRoot + rootPc) || chordPcs.has(mod12(e.note))) s = 1.0;
-    else if (CONSONANT_INTERVALS.has(relRoot)) s = 0.85;
-    else if (profile.allowBlueNotes && BLUE_INTERVALS.has(relRoot)) s = 0.88;
-    else if (relRoot === 1 || relRoot === 11) s = strong ? 0.15 : 0.45;
-    else if (relRoot === 6) s = profile.allowBlueNotes ? 0.82 : (strong ? 0.25 : 0.55);
-
-    if (bassNotes.length > 0) {
-      const nearestBass = bassNotes[0];
-      const ivBass = mod12(e.note - nearestBass);
-      if (strong && (ivBass === 1 || ivBass === 11)) s *= 0.65;
-    }
-    consSum += s;
-  }
-  const consonance = consSum / sorted.length;
+  const consonance = measureConsonance(sorted, bassNotes, rootPc, profile, chordPcs);
 
   // 2. Певучесть / плавность интервалов.
   let smooth = 1.0;
@@ -599,7 +654,7 @@ export class HeritageGeneticsEngine {
       };
     }
 
-    const profile = getGeneticsProfile(context.genre);
+    const profile = getResolvedGeneticsProfile(context.genre, context.mood);
     const baseMelody = events.filter(isMelodyEvent);
     if (baseMelody.length === 0) {
       return {
@@ -653,31 +708,31 @@ export class HeritageGeneticsEngine {
 
     const state = this.themeState!;
     const originalScore = scoreMelodyCandidate(baseMelody, baseMelody, bassNotes, context.currentChord, profile, chordPcs);
+    const originalConsonance = measureConsonance([...baseMelody].sort((a, b) => a.time - b.time), bassNotes, rootPc, profile, chordPcs);
+    const minAllowedConsonance = Math.min(0.65, originalConsonance - 0.04);
 
-    // Собираем компактный турнир кандидатов (3–5 вариантов) — дёшево для воркера, заметно для музыкальности.
-    const candidates: Array<{ strategy: string; melody: FractalEvent[]; score: number }> = [
-      { strategy: 'original', melody: baseMelody, score: originalScore },
+    // Собираем компактный турнир кандидатов (3–5 вариантов) с реальным учётом калиброванных весов жанр×настроение.
+    const candidates: Array<{ strategy: string; melody: FractalEvent[]; score: number; consonance: number }> = [
+      { strategy: 'original', melody: baseMelody, score: originalScore, consonance: originalConsonance },
     ];
 
     if (needsNewTheme || !flags.beautyArbiter) {
       const pool: string[] = [];
       if (flags.crossover && state.parentAxiom && !context.isStrictAnchor) {
         const cw = profile.crossoverWeights;
-        if (cw.rhythm_contour > 0) pool.push('rhythm_contour');
-        if (cw.call_response > 0) pool.push('call_response');
+        const activeCrossoverProb = Math.max(0, 1 - (cw.none || 0));
+        if (rng() <= activeCrossoverProb) {
+          const crossTotal = (cw.rhythm_contour || 0) + (cw.call_response || 0);
+          if (crossTotal > 0) {
+            const first = (rng() * crossTotal <= (cw.rhythm_contour || 0)) ? 'rhythm_contour' : 'call_response';
+            const second = first === 'rhythm_contour' ? 'call_response' : 'rhythm_contour';
+            if ((cw[first] || 0) > 0) pool.push(first);
+            if ((cw[second] || 0) > 0) pool.push(second);
+          }
+        }
       }
       if (flags.diatonicMutations) {
-        const mw = profile.mutationWeights;
-        const muts: DiatonicMutationStrategy[] = [
-          'diatonic_inversion',
-          'octave_echo',
-          'chord_tone_pull',
-          'passing_tone',
-          'gentle_jitter',
-          'rhythmic_stretch',
-        ];
-        muts.sort((a, b) => (mw[b] || 0) - (mw[a] || 0));
-        pool.push(...muts.slice(0, 2));
+        pool.push(...pickWeightedMutationKeys(profile.mutationWeights, 2, rng));
       }
 
       for (const strategy of pool) {
@@ -694,8 +749,13 @@ export class HeritageGeneticsEngine {
           rng
         );
         if (mutated.length === 0) continue;
-        const s = scoreMelodyCandidate(mutated, baseMelody, bassNotes, context.currentChord, profile, chordPcs);
-        candidates.push({ strategy, melody: mutated, score: s });
+        const cons = measureConsonance([...mutated].sort((a, b) => a.time - b.time), bassNotes, rootPc, profile, chordPcs);
+        const baseScore = scoreMelodyCandidate(mutated, baseMelody, bassNotes, context.currentChord, profile, chordPcs);
+        // Небольшой приоритет реальному кроссоверу (2 родителя) только при прохождении гейта консонанса.
+        const crossoverBonus = (strategy === 'rhythm_contour' || strategy === 'call_response') && cons >= minAllowedConsonance
+          ? (profile.crossoverWeights[strategy] || 0) * 0.14
+          : 0;
+        candidates.push({ strategy, melody: mutated, score: baseScore + crossoverBonus, consonance: cons });
       }
     } else if (state.chosenStrategy !== 'original') {
       // Внутри 4–8 тактов темы держим победившую стратегию для узнаваемости и связности фразы.
@@ -712,14 +772,17 @@ export class HeritageGeneticsEngine {
         rng
       );
       if (repeated.length > 0) {
+        const cons = measureConsonance([...repeated].sort((a, b) => a.time - b.time), bassNotes, rootPc, profile, chordPcs);
         const s = scoreMelodyCandidate(repeated, baseMelody, bassNotes, context.currentChord, profile, chordPcs);
-        candidates.push({ strategy: state.chosenStrategy, melody: repeated, score: s });
+        candidates.push({ strategy: state.chosenStrategy, melody: repeated, score: s, consonance: cons });
       }
     }
 
     let winner = candidates[0];
     if (flags.beautyArbiter) {
       for (const cand of candidates) {
+        // Анти-фальшь: новизна/мутация НИКОГДА не побеждает, если роняет консонанс ниже порога безопасности.
+        if (cand.strategy !== 'original' && cand.consonance < minAllowedConsonance) continue;
         if (cand.score > winner.score) winner = cand;
       }
     } else if (candidates.length > 1) {

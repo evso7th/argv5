@@ -1,17 +1,22 @@
 /**
- * @fileOverview Cyber Blues Brain V1.5 — "Anti-Kick-Loop Drum Sovereignty Fix".
- * #ЗАЧЕМ: На отдельных треках Наследия начинался частый пулемётный стук одной бочкой:
- *         компактные фразы [tick, dur, deg, tech] со значениями deg < 24 принудительно
- *         превращались в `note: 36` (`drum_kick_reso`), превращая весь барабанный рисунок в бочку.
+ * @fileOverview Cyber Blues Brain V2.3 — "Dramaturgical Soloist Acts & Clean-over-Drive Contrast".
+ * #ЗАЧЕМ: Пользователь захотел, чтобы тяжёлая гитара периодически сменялась чистым `guitar_shineOn`,
+ *         сэмпловым `cs80` и чистыми органами (`organ`, `organ_soft_jazz`) по живой вариативной
+ *         драматургии (привязанной к `T` и 12-тактовому циклу, но не жёсткой по тактам),
+ *         включая контраст «чистое органное соло над тёплой перегруженной подложкой».
  * #ЧТО:
- *   - Исправлено декодирование `currentDrumAxioms`: значения `< 24` больше не заменяются на `36`
- *     (невалидные non-MIDI drum-аксиомы отбрасываются в пользу полноценной кухни).
- *   - В `renderHybridDrums`: отсутствующий `note/midi/deg` больше не падает в бочку `36`;
- *     добавлена дедупликация бочки (`>= 0.15` доли) и защита от «пулемёта» (`>= 5` бочек без
- *     других барабанов или `> 8` бочек за такт сбрасываются к чистому фолбэк-груву).
- *   - Сохранена живая мелодия и регулярный SFX (`epoch % 4 === 0`).
- * #ЭФФЕКТ: Исчезает частый стук одной бочкой на треках Наследия; всегда звучит сбалансированная
- *          ударная установка вместе с полным ансамблем.
+ *   - Добавлен детерминированный от `seed` режиссёр актов солиста (`CyberSoloistAct`) с блоками
+ *     по 8 / 12 / 16 тактов (кратность 4 под `melody-synth-manager-v2` / `accompaniment-synth-manager-v2`).
+ *   - Коридоры выбора от напряжения `T` с защитой от повтора подряд и вариативным стартом от трека к треку.
+ *   - Зеркальный аккомпанемент против каши:
+ *     * `sb_lead` / `sb_shine` -> `sb_guitar_clean` или чистый тёплый `sb_organ`;
+ *     * `clean_shine` / `cs80_lead` -> бархатный `sb_synth_ambient_pad_lush` / `sb_organ_soft_jazz`;
+ *     * `organ_prog` / `organ_jazz` -> контрастный тёплый перегруженный пэд `sb_synth_ambient_pad_lush`,
+ *       приглушённый `sb_guitar_clean` или нижнерегистровый тёмный `sb_organ_prog` (соло на октаву выше!).
+ *   - Короткий спад/дыхание и томовый брейк на последнем такте перед сменой солиста.
+ *   - Профильная подача фраз и компенсация громкости под каждый солирующий инструмент
+ *     (`cs80`, `guitar_shineOn`, `organ`, `organ_soft_jazz`, `sb_guitar_*`).
+ * #ЭФФЕКТ: Каждый трек Cyber Blues имеет свою живую драматургию смен солиста без грязи и каши.
  */
 import {
   FractalEvent,
@@ -53,6 +58,56 @@ const MIDI_NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', '
 
 // #ЗАЧЕМ: Расширенный список жанров для тяжелого рок-блюза.
 const HEAVY_BLUES_GENRES = ['blues', 'heavy_blues_rock', 'garage_blues', 'stoner_rock', 'blues_rock', 'cyber_blues'];
+
+type CyberRockProfile = 'doom' | 'outlaw' | 'desert';
+
+const MOOD_TO_ROCK_PROFILE: Record<Mood, CyberRockProfile> = {
+  dark: 'doom',
+  gloomy: 'doom',
+  melancholic: 'doom',
+  anxious: 'doom',
+  epic: 'outlaw',
+  enthusiastic: 'outlaw',
+  joyful: 'outlaw',
+  calm: 'desert',
+  dreamy: 'desert',
+  contemplative: 'desert',
+};
+
+type CyberSoloistAct =
+  | 'sb_lead'      // sb_guitar_muffLead (тяжёлая основа)
+  | 'sb_shine'     // sb_guitar_shineOn  (тёплый перегруженный блюз-лид)
+  | 'clean_shine'  // guitar_shineOn     (чистый Liquid Shine Lead)
+  | 'cs80_lead'    // cs80               (сэмпловый CS-80)
+  | 'organ_prog'   // organ              (чистый прог drawbar-орган с Leslie)
+  | 'organ_jazz';  // organ_soft_jazz    (чистый джаз drawbar-орган с Leslie)
+
+interface SoloistActState {
+  act: CyberSoloistAct;
+  accompPreset: string;
+  startBar: number;
+  endBar: number;
+  index: number;
+}
+
+const ACT_MELODY_PRESET: Record<CyberSoloistAct, string> = {
+  sb_lead: 'sb_guitar_muffLead',
+  sb_shine: 'sb_guitar_shineOn',
+  clean_shine: 'guitar_shineOn',
+  cs80_lead: 'cs80',
+  organ_prog: 'organ',
+  organ_jazz: 'organ_soft_jazz',
+};
+
+// Компенсация воспринимаемой громкости между сэмплером cs80, чистыми органами и перегруженными гитарами.
+const ACT_MELODY_WEIGHT_SCALE: Record<CyberSoloistAct, number> = {
+  sb_lead: 1.00,
+  sb_shine: 0.98,
+  clean_shine: 0.92,
+  cs80_lead: 1.18,
+  organ_prog: 0.84,
+  organ_jazz: 0.86,
+};
 
 export interface BluesBrainConfig {
   tempo: number;
@@ -111,6 +166,8 @@ export class CyberBluesBrain {
   private microTransposition: number = 0;
   private activeHarmonyInstrument: 'violin' | 'guitarChords' = 'guitarChords';
   private lastHarmonyKey: string = '';
+  private currentActState: SoloistActState | null = null;
+  private actCounter: number = 0;
   private lickHistory: string[] = [];
   private state: BluesCognitiveState & {
     lastMutationType: string,
@@ -215,6 +272,147 @@ export class CyberBluesBrain {
 
   private selectHarmonyInstrument(epoch: number, tension: number, hasHeritageStrings: boolean) {
     this.activeHarmonyInstrument = 'guitarChords';
+  }
+
+  private getRockProfile(): CyberRockProfile {
+    return MOOD_TO_ROCK_PROFILE[this.mood] || 'doom';
+  }
+
+  private isOrganSoloAct(act: CyberSoloistAct): boolean {
+    return act === 'organ_prog' || act === 'organ_jazz';
+  }
+
+  private isCleanSoloAct(act: CyberSoloistAct): boolean {
+    return act === 'clean_shine' || act === 'cs80_lead' || this.isOrganSoloAct(act);
+  }
+
+  /** Равномерный детерминированный хеш для драматургии актов (calculateMusiNum — сумма цифр и сильно кластеризует 0..35). */
+  private dramaturgyHash(a: number, b: number, c: number, mod: number): number {
+    if (mod <= 0) return 0;
+    let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(c | 0, 2147483647)) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177) | 0;
+    h = (h ^ (h >>> 16)) >>> 0;
+    return h % mod;
+  }
+
+  private pickAccompForAct(act: CyberSoloistAct, tension: number, actIndex: number): string {
+    const profile = this.getRockProfile();
+    const r = this.dramaturgyHash(this.seed, actIndex + 1, act.length * 97 + Math.round(tension * 100), 100);
+    if (act === 'organ_prog') {
+      // Чистое прог-соло на органе над тёмным перегруженным пэдом, лёгкой ритм-гитарой или нижнерегистровым B3.
+      if (r < 48) return 'sb_synth_ambient_pad_lush';
+      if (r < 78) return 'sb_guitar_clean';
+      return 'sb_organ_prog';
+    }
+    if (act === 'organ_jazz') {
+      // Чистый джаз-орган с Leslie над бархатным перегруженным пэдом или приглушённым кранчем.
+      return r < 62 ? 'sb_synth_ambient_pad_lush' : 'sb_guitar_clean';
+    }
+    if (act === 'cs80_lead') {
+      return r < 65 ? 'sb_synth_ambient_pad_lush' : 'sb_guitar_clean';
+    }
+    if (act === 'clean_shine') {
+      return r < 55 ? 'sb_organ_soft_jazz' : 'sb_synth_ambient_pad_lush';
+    }
+    if (act === 'sb_shine') {
+      return r < 55 ? 'sb_guitar_clean' : 'sb_organ_soft_jazz';
+    }
+    // sb_lead: тяжёлая гитарная основа
+    if (profile === 'doom') return r < 72 ? 'sb_guitar_clean' : 'sb_organ';
+    return r < 62 ? 'sb_guitar_clean' : 'sb_organ';
+  }
+
+  private pickNextSoloistAct(epoch: number, tension: number, prevAct: CyberSoloistAct | null): CyberSoloistAct {
+    const profile = this.getRockProfile();
+    const actIndex = this.actCounter;
+    let pool: CyberSoloistAct[];
+
+    if (tension < 0.42) {
+      pool = profile === 'desert'
+        ? ['cs80_lead', 'clean_shine', 'organ_jazz', 'sb_shine']
+        : ['clean_shine', 'cs80_lead', 'organ_jazz', 'sb_shine', 'sb_lead'];
+    } else if (tension <= 0.72) {
+      pool = profile === 'doom'
+        ? ['sb_lead', 'sb_lead', 'sb_shine', 'organ_prog', 'clean_shine', 'cs80_lead', 'organ_jazz']
+        : (profile === 'outlaw'
+          ? ['sb_lead', 'sb_shine', 'sb_lead', 'organ_prog', 'clean_shine', 'organ_jazz', 'cs80_lead']
+          : ['sb_shine', 'clean_shine', 'cs80_lead', 'organ_jazz', 'sb_lead', 'organ_prog']);
+    } else {
+      // На пиках напряжения — тяжёлая гитара с редким контрастным выходом прог-органа
+      pool = ['sb_lead', 'sb_lead', 'sb_shine', 'organ_prog', 'clean_shine'];
+    }
+
+    // Не повторяем тот же акт подряд (кроме высокого напряжения на sb_lead)
+    const filtered = prevAct
+      ? pool.filter(a => a !== prevAct || (tension >= 0.78 && a === 'sb_lead'))
+      : pool;
+    const finalPool = filtered.length > 0 ? filtered : pool;
+    const idx = this.dramaturgyHash(this.seed, epoch + 1, actIndex * 31 + finalPool.length, finalPool.length);
+    return finalPool[idx];
+  }
+
+  private ensureSoloistAct(epoch: number, tension: number, isPartTransition: boolean): SoloistActState {
+    const canSwitchOnBoundary = epoch % 4 === 0;
+    const cur = this.currentActState;
+    const shouldInit = !cur;
+    const shouldRotate = cur && canSwitchOnBoundary && (epoch >= cur.endBar || (isPartTransition && epoch - cur.startBar >= 8));
+
+    if (shouldInit || shouldRotate) {
+      const nextAct = this.pickNextSoloistAct(epoch, tension, cur ? cur.act : null);
+      const durOptions = [8, 12, 16];
+      const durIdx = this.dramaturgyHash(this.seed, this.actCounter + 7, epoch * 13 + 3, durOptions.length);
+      const barDur = durOptions[durIdx];
+      const startBar = epoch;
+      const actIndex = this.actCounter++;
+      this.currentActState = {
+        act: nextAct,
+        accompPreset: this.pickAccompForAct(nextAct, tension, actIndex),
+        startBar,
+        endBar: startBar + barDur,
+        index: actIndex,
+      };
+    }
+    return this.currentActState!;
+  }
+
+  private wrapActMelodyNote(midi: number, act: CyberSoloistAct): number {
+    if (this.isOrganSoloAct(act)) {
+      // Поднимаем органное соло над тёмной подложкой, удерживая в комфортной верхней тесситуре C4–F#5
+      let v = midi + 12;
+      while (v < 60) v += 12;
+      while (v > 78) v -= 12;
+      return v;
+    }
+    return this.wrapMelody(midi);
+  }
+
+  private applyHeavyTimbreDefaults(
+    overrides: Partial<InstrumentHints>,
+    tension: number,
+    epoch: number,
+    isSoloistResting: boolean,
+    actState: SoloistActState
+  ) {
+    const profile = this.getRockProfile();
+
+    // 1. Бас: плотный Geezer/Sabbath бас, чуть легче на спокойном desert-вступлении
+    overrides.bass = (profile === 'desert' && tension < 0.38)
+      ? 'bass_rock_pick'
+      : 'bass_sabbath_fuzz';
+
+    // 2. Мелодия: управляется вариативным актом солиста (включая чистый shineOn, сэмплер cs80, чистые organ / organ_soft_jazz)
+    overrides.melody = ACT_MELODY_PRESET[actState.act];
+
+    // 3. Зеркальный аккомпанемент (чистое разделение по спектру и характеру!)
+    overrides.accompaniment = actState.accompPreset;
+
+    // 4. Фортепианный слой: на органных и чистых актах оставляем лёгкий тёплый Rhodes без конфликта с солистом
+    overrides.pianoAccompaniment = (actState.act === 'sb_lead' && profile === 'outlaw' && tension >= 0.65)
+      ? 'sb_organ_soft_jazz'
+      : 'sb_ep_rhodes_warm';
+
+    // 5. Гармония: всегда электрические аккорды Telecaster
+    overrides.harmony = 'telecasterChords';
   }
 
   private rippleLongNote(e: FractalEvent, chord: GhostChord): FractalEvent[] {
@@ -420,16 +618,40 @@ export class CyberBluesBrain {
     const resChord = { ...currentChord, rootNote: resRoot };
     const events: FractalEvent[] = [];
 
+    const bridgeOverrides: Partial<InstrumentHints> = {};
+    const actState = this.ensureSoloistAct(epoch, tension, Boolean(navInfo.isPartTransition));
+    const isPreSwitchBar = epoch === actState.endBar - 1;
     if (isBridge) {
+      this.applyHeavyTimbreDefaults(bridgeOverrides, tension, epoch, false, actState);
       const bridgeEvents = this.renderLiquidBridge(epoch, resChord, tension, hints);
-      bridgeEvents.forEach(e => { if (!e.params) e.params = {}; e.params.tension = tension; });
-      return { events: bridgeEvents, lickId: 'Liquid Bridge', trackName: this.currentTrackName, activeAxioms: { melody: 'Bridge Flow' } };
+      const bridgeAccomp = String(bridgeOverrides.accompaniment || "");
+      const bridgeIsPad = bridgeAccomp.includes("pad") || bridgeAccomp.includes("synth");
+      const bridgeIsOrgan = bridgeAccomp.includes("organ");
+      const bridgeIsOrganSolo = this.isOrganSoloAct(actState.act);
+      bridgeEvents.forEach(e => {
+        if (!e.params) e.params = {};
+        e.params.tension = tension;
+        if (e.type === "bass") {
+          e.params.drive = clamp(e.params.drive ?? 0.34, 0.24, 0.40);
+        } else if (e.type === "accompaniment") {
+          if (bridgeIsPad) {
+            e.params.drive = bridgeIsOrganSolo ? clamp(0.30 + tension * 0.10, 0.28, 0.40) : clamp(0.22 + tension * 0.08, 0.20, 0.32);
+            e.params.filterCutoff = bridgeIsOrganSolo ? 2100 : 1950;
+          } else if (bridgeIsOrgan) {
+            e.params.drive = clamp(0.18 + tension * 0.08, 0.16, 0.28);
+            e.note = this.constrainBaritoneOctave(bridgeIsOrganSolo ? e.note - 12 : e.note);
+          } else {
+            e.params.drive = clamp(0.42 + tension * 0.12, 0.38, 0.56);
+          }
+        }
+      });
+      return { events: bridgeEvents, lickId: 'Liquid Bridge', trackName: this.currentTrackName, instrumentOverrides: bridgeOverrides, activeAxioms: { melody: 'Bridge Flow' } };
     }
 
     if (hints.drums) events.push(...this.renderHybridDrums(epoch, tension, isSoloistResting));
 
     const bassEvents = hints.bass ? this.renderSymbioticBass(resChord, epoch, tension, dna) : [];
-    events.push(...bassEvents.flatMap(e => this.rippleLongNote(e, resChord)));
+    events.push(...bassEvents);
 
     const usedTargetLayers = new Set<string>();
     const instrumentOverrides: Partial<InstrumentHints> = {};
@@ -447,7 +669,7 @@ export class CyberBluesBrain {
       }
       if (melodyEvents.length === 0) melodyEvents = this.renderGapFiller(epoch, resChord, tension);
       melodyEvents.forEach(e => e.pan = -0.15);
-      events.push(...melodyEvents.flatMap(e => this.rippleLongNote(e, resChord)));
+      events.push(...melodyEvents);
     }
 
     if (!isSoloistResting) {
@@ -459,7 +681,7 @@ export class CyberBluesBrain {
           const rendered = this.renderHeritageAccompaniment(resChord, epoch, p, target, dna, tension);
           if (rendered.length > 0) {
             if (ax.preferredInstrument) instrumentOverrides[target] = resolveSemanticTimbre(ax.preferredInstrument, tension, target, this.config.genre);
-            events.push(...rendered.flatMap(e => this.rippleLongNote(e, resChord)));
+            events.push(...rendered);
             usedTargetLayers.add(target);
           }
         }
@@ -469,7 +691,7 @@ export class CyberBluesBrain {
         // #ЗАЧЕМ: Heavy Rock-Blues — пауэр-аккорды вместо джазовых синкоп.
         const adaptiveAcc = this.renderPowerChordAccompaniment(epoch, resChord, tension, melodyEvents);
         adaptiveAcc.forEach(e => e.pan = 0.1);
-        events.push(...adaptiveAcc.flatMap(e => this.rippleLongNote(e, resChord)));
+        events.push(...adaptiveAcc);
         usedTargetLayers.add('accompaniment');
       }
     }
@@ -478,7 +700,7 @@ export class CyberBluesBrain {
       const pResult = this.renderVirtuosoPiano(epoch, resChord, tension, melodyEvents);
       if (pResult.events.length > 0) {
         pResult.events.forEach(e => e.pan = 0.2);
-        events.push(...pResult.events.flatMap(e => this.rippleLongNote(e, resChord)));
+        events.push(...pResult.events);
         usedTargetLayers.add('pianoAccompaniment');
       }
     }
@@ -564,7 +786,7 @@ export class CyberBluesBrain {
           params: { attack: 0.005, release: 0.22, drive: 0.68, unisonLock: true, tritone: h.iv === 6 }
         });
 
-        const stack = h.iv === 6 ? [0, 6, 12] : [0, 7, 12];
+        const stack = h.iv === 6 ? [0, 6] : [0, 7];
         stack.forEach(iv => {
           events.push({
             type: 'accompaniment',
@@ -600,74 +822,191 @@ export class CyberBluesBrain {
 
     events.push(...this.renderAtmosphericEvents(epoch, tension));
 
-    const finalEvents = isStopTime ? applyStopTimeGate(events, 2.85) : events;
-    finalEvents.forEach(e => { if (!e.params) e.params = {}; e.params.tension = tension; });
+    this.applyHeavyTimbreDefaults(instrumentOverrides, tension, epoch, isSoloistResting, actState);
+
+    // Драматургическая пауза перед сменой солиста: на последнем такте акта оставляем лёгкий вдох на конце такта
+    let stagedEvents = isStopTime ? applyStopTimeGate(events, 2.85) : events;
+    if (isPreSwitchBar) {
+      stagedEvents = stagedEvents.filter(e => {
+        if (String(e.type).startsWith('drum_') || e.type === 'bass') return true;
+        if (e.type === 'melody' && e.time > 3.1) return false;
+        return true;
+      });
+      // Добавляем мягкий томовый переход к выходу нового солиста
+      ['drum_Sonor_Classix_Mid_Tom', 'drum_Sonor_Classix_Low_Tom'].forEach((tom, i) => {
+        stagedEvents.push({
+          type: tom as any, note: i === 0 ? 45 : 41, time: 3.0 + i * 0.5, duration: 0.45,
+          weight: 0.78 + i * 0.08, technique: 'hit', pan: i === 0 ? -0.35 : 0.35, params: { isHeavyRock: true }
+        });
+      });
+    }
+
+    const finalEvents = stagedEvents;
+    const accompStr = String(instrumentOverrides.accompaniment || '');
+    const isPadAccomp = accompStr.includes('pad') || accompStr.includes('synth');
+    const isOrganAccomp = accompStr.includes('organ');
+    const isOrganSolo = this.isOrganSoloAct(actState.act);
+    const isCleanSolo = this.isCleanSoloAct(actState.act);
+    const melWeightScale = ACT_MELODY_WEIGHT_SCALE[actState.act];
+
+    // Убираем двойные ноты на одном тике, когда играет чистый орган или cs80 (без гитарных дабл-стопов!)
+    const seenMelSlots = new Set<number>();
+    const shapedEvents: FractalEvent[] = [];
+
+    finalEvents.forEach(e => {
+      if (!e.params) e.params = {};
+      e.params.tension = tension;
+
+      if (e.type === 'pianoAccompaniment') {
+        e.params.drive = 0.14;
+        if (isCleanSolo) {
+          // На чистых и органных актах приглушаем дополнительный Rhodes, чтобы солист дышал
+          e.weight = Math.min(e.weight || 0.5, 0.36);
+        }
+      } else if (e.type === 'accompaniment') {
+        if (isPadAccomp) {
+          // Тёплый тёмный перегруженный пэд под чистый орган/cs80/shineOn — именно та бархатная стена без резкого верха!
+          e.params.drive = isOrganSolo
+            ? clamp(0.32 + tension * 0.10, 0.30, 0.44)
+            : clamp(0.24 + tension * 0.08, 0.22, 0.34);
+          e.params.filterCutoff = isOrganSolo ? 2100 : 1950;
+          e.weight = Math.min(e.weight || 0.72, isOrganSolo ? 0.68 : 0.62);
+          e.note = this.constrainBaritoneOctave(e.note);
+        } else if (isOrganAccomp) {
+          // Если и подложка — орган, разносим его в нижний тёмный регистр (на октаву ниже чистого соло)
+          e.params.drive = isOrganSolo ? clamp(0.22 + tension * 0.08, 0.20, 0.30) : clamp(0.16 + tension * 0.06, 0.14, 0.24);
+          e.note = this.constrainBaritoneOctave(isOrganSolo ? e.note - 12 : e.note);
+          if (e.params.hand === 'left') e.weight = Math.min(e.weight || 0.65, 0.50);
+        } else {
+          // Гитарный кранч в аккомпанементе: сдержаннее под чистый орган/cs80
+          e.params.drive = isCleanSolo
+            ? clamp(0.40 + tension * 0.12, 0.36, 0.52)
+            : clamp(e.params.drive ?? 0.56, 0.46, 0.62);
+          if (isCleanSolo) e.weight = Math.min(e.weight || 0.75, 0.64);
+          if (e.params.hand === 'left') e.weight = Math.min(e.weight || 0.7, isCleanSolo ? 0.52 : 0.64);
+        }
+      } else if (e.type === 'melody') {
+        if (isCleanSolo) {
+          const slot = Math.round(e.time * 8);
+          if (seenMelSlots.has(slot)) return; // убираем гитарные дабл-стопы на cs80 / shineOn / органе
+          seenMelSlots.add(slot);
+        }
+        e.note = this.wrapActMelodyNote(e.note, actState.act);
+        e.weight = clamp((e.weight || 0.8) * melWeightScale, 0.42, 1.08);
+        if (actState.act === 'cs80_lead') {
+          e.duration = clamp(e.duration * 1.45, 0.45, 3.8);
+          e.technique = 'pick' as any;
+          e.phrasing = 'legato';
+          e.params.drive = 0;
+        } else if (actState.act === 'clean_shine') {
+          e.duration = clamp(e.duration * 1.25, 0.35, 3.6);
+          e.params.drive = 0.22;
+        } else if (isOrganSolo) {
+          e.technique = 'hit' as any;
+          e.duration = clamp(e.duration * 0.92, 0.22, 2.8);
+          e.params.drive = 0; // совершенно чистый drawbar-орган с Leslie!
+        } else {
+          e.params.drive = clamp(e.params.drive ?? 0.64, 0.52, 0.74);
+        }
+      } else if (e.type === 'bass') {
+        e.params.drive = clamp(e.params.drive ?? 0.34, 0.24, 0.42);
+      }
+      shapedEvents.push(e);
+    });
+
+    const profileLabel = this.getRockProfile().toUpperCase();
+    const actLabel = actState.act.toUpperCase();
     return {
-      events: finalEvents, tension, beautyScore: 0.5, trackName: this.currentTrackName, mutationType: this.state.lastMutationType, newBpm, instrumentOverrides,
+      events: shapedEvents, tension, beautyScore: 0.5, trackName: this.currentTrackName, mutationType: this.state.lastMutationType, newBpm, instrumentOverrides,
       activeAxioms: {
-        melody: isSoloistResting ? 'Breath' : this.currentLickId,
-        ensemble: isPeakUnison ? `${this.ensembleStatus} [Unison${tension >= 0.72 && barIn12 === 9 ? ' b5' : ''}]` : `${this.ensembleStatus}`,
-        bass: isPeakUnison ? 'Unison Lock' : (this.currentBassAxiom.length > 0 ? 'Sibling DNA' : 'Heavy Riff')
+        melody: isSoloistResting ? 'Breath' : `${this.currentLickId} [${actLabel}]`,
+        ensemble: isPeakUnison ? `${this.ensembleStatus} [Unison${tension >= 0.72 && barIn12 === 9 ? ' b5' : ''}]` : `${this.ensembleStatus} [${profileLabel} · ${actLabel}]`,
+        bass: isPeakUnison ? 'Unison Lock' : (this.currentBassAxiom.length > 0 ? 'Sibling DNA (Muff)' : `${profileLabel} Riff`)
       },
-      narrative: `Heavy Rock-Blues: ${this.currentTrackName} [Mut: ${this.state.lastMutationType.toUpperCase()}]`
+      narrative: `Cyber Blues (${profileLabel}) · Act: ${actLabel} over ${accompStr}${isPreSwitchBar ? ' → next' : ''} · ${this.currentTrackName}`
     };
   }
 
   private renderPowerChordAccompaniment(epoch: number, chord: GhostChord, tension: number, melodyEvents: FractalEvent[]): FractalEvent[] {
     const events: FractalEvent[] = [];
-    // Баритон-основа (ниже на октаву относительно верхнего регистра, удерживаем в D2–A#3)
+    const profile = this.getRockProfile();
+    // Баритон-основа (удерживаем в D2–A#3, чтобы не размывать суб-низ баса)
     const root = chord.rootNote - 12 + this.currentTransposition + this.microTransposition;
     const barIn12 = getBluesBarIn12(epoch);
-    const useTritonePickup = tension >= 0.55 && (barIn12 === 3 || barIn12 === 7 || barIn12 === 11);
+    const useTritoneAccent = (profile === 'doom' && (barIn12 === 3 || barIn12 === 6 || barIn12 === 7 || barIn12 === 9 || barIn12 === 11))
+      || (tension >= 0.55 && (barIn12 === 3 || barIn12 === 7 || barIn12 === 11));
     const isSoloistBusy = melodyEvents.length > 3;
 
-    if (isSoloistBusy) {
-      // #ЗАЧЕМ: Outlaw chug вместо ровных четвертей — упругие заглушки с мощными акцентами на 1 и 3.
-      const pattern = [
-        { t: 0, d: 2.2, mute: false, ivOffset: 0 },
-        { t: 3, d: 1.1, mute: true, ivOffset: 0 },
-        { t: 4.5, d: 1.0, mute: true, ivOffset: 0 },
-        { t: 6, d: 2.2, mute: false, ivOffset: useTritonePickup ? 6 : 0 },
-        { t: 9, d: 1.2, mute: true, ivOffset: 0 },
-      ];
-      pattern.forEach(step => {
-        const intervals = step.ivOffset === 6 ? [0, 6, 12] : [0, 7, 12];
-        intervals.forEach((interval, idx) => {
-          events.push({
-            type: 'accompaniment',
-            note: this.constrainBaritoneOctave(root + interval),
-            time: step.t * TICK_TO_BEAT,
-            duration: step.d * TICK_TO_BEAT,
-            weight: clamp((step.mute ? 0.66 : 0.86) + tension * 0.12, 0.64, 0.96),
-            technique: 'hit',
-            dynamics: step.mute ? 'mf' : 'f',
-            phrasing: 'staccato',
-            params: { attack: 0.004, release: step.mute ? 0.18 : 0.36, drive: clamp(0.76 + tension * 0.14, 0.74, 0.92), tritone: step.ivOffset === 6 }
-          });
-        });
-      });
+    let pattern: Array<{ t: number; d: number; mute: boolean; ivOffset: number; stack?: number[] }>;
+    if (profile === 'doom') {
+      // Black Sabbath sludge / heavy slab power chords с тритоном b5 на кульминациях
+      pattern = isSoloistBusy
+        ? [
+            { t: 0, d: 3.4, mute: false, ivOffset: 0, stack: [0, 7] },
+            { t: 4.5, d: 1.0, mute: true, ivOffset: 0, stack: [0, 7] },
+            { t: 6, d: 3.2, mute: false, ivOffset: useTritoneAccent ? 6 : 0, stack: useTritoneAccent ? [0, 6] : [0, 7] },
+            { t: 10.5, d: 1.1, mute: true, ivOffset: useTritoneAccent ? 6 : 0, stack: [0, 7] },
+          ]
+        : [
+            { t: 0, d: 4.6, mute: false, ivOffset: 0, stack: [0, 7] },
+            { t: 6, d: 4.2, mute: false, ivOffset: useTritoneAccent ? 6 : 0, stack: useTritoneAccent ? [0, 6, 12] : [0, 7, 12] },
+            ...(tension >= 0.62 ? [{ t: 10.5, d: 1.2, mute: true, ivOffset: 0, stack: [0, 7] }] : []),
+          ];
+    } else if (profile === 'outlaw') {
+      // Cyber Outlaw driving biker rock-blues chug
+      pattern = isSoloistBusy
+        ? [
+            { t: 0, d: 2.0, mute: false, ivOffset: 0, stack: [0, 7] },
+            { t: 3, d: 1.0, mute: true, ivOffset: 0, stack: [0, 7] },
+            { t: 4.5, d: 1.0, mute: true, ivOffset: 0, stack: [0, 7] },
+            { t: 6, d: 2.1, mute: false, ivOffset: useTritoneAccent ? 6 : 0, stack: useTritoneAccent ? [0, 6] : [0, 7] },
+            { t: 9, d: 1.1, mute: true, ivOffset: 0, stack: [0, 7] },
+            { t: 10.5, d: 1.0, mute: true, ivOffset: 0, stack: [0, 7] },
+          ]
+        : [
+            { t: 0, d: 3.1, mute: false, ivOffset: 0, stack: [0, 7] },
+            { t: 4.5, d: 1.1, mute: true, ivOffset: 0, stack: [0, 7] },
+            { t: 6, d: 2.6, mute: false, ivOffset: useTritoneAccent ? 6 : 0, stack: useTritoneAccent ? [0, 6, 12] : [0, 7, 12] },
+            { t: 9, d: 1.9, mute: true, ivOffset: 0, stack: [0, 7] },
+          ];
     } else {
-      // #ЗАЧЕМ: В разреженных секциях — тяжелые баритон-пауэр-аккорды с плотным хвостом.
-      const hitTicks = tension > 0.58 ? [0, 4.5, 6] : [0, 6];
-      hitTicks.forEach((t, idx) => {
-        const isPickup = t === 4.5;
-        const isTritone = useTritonePickup && idx === hitTicks.length - 1;
-        const intervals = isTritone ? [0, 6, 12] : [0, 7, 12];
-        intervals.forEach(interval => {
-          events.push({
-            type: 'accompaniment',
-            note: this.constrainBaritoneOctave(root + interval),
-            time: t * TICK_TO_BEAT,
-            duration: (isPickup ? 1.25 : (idx === hitTicks.length - 1 ? 5.2 : 3.9)) * TICK_TO_BEAT,
-            weight: clamp((isPickup ? 0.70 : 0.82) + (tension * 0.12), 0.68, 0.95),
-            technique: 'hit',
-            dynamics: isPickup ? 'mf' : 'f',
-            phrasing: isPickup ? 'staccato' : 'legato',
-            params: { attack: 0.008, release: isPickup ? 0.25 : 0.95, drive: clamp(0.76 + tension * 0.14, 0.74, 0.92), tritone: isTritone }
-          });
+      // Desert stoner blues: широкое дыхание с мягкой пульсацией
+      pattern = isSoloistBusy
+        ? [
+            { t: 0, d: 3.6, mute: false, ivOffset: 0, stack: [0, 7] },
+            { t: 6, d: 2.8, mute: false, ivOffset: 0, stack: [0, 7] },
+            { t: 9.5, d: 1.5, mute: true, ivOffset: 0, stack: [0, 7] },
+          ]
+        : [
+            { t: 0, d: 4.8, mute: false, ivOffset: 0, stack: [0, 7] },
+            { t: 6, d: 4.6, mute: false, ivOffset: useTritoneAccent ? 6 : 0, stack: [0, 7] },
+          ];
+    }
+
+    const driveBase = profile === 'doom' ? 0.84 : (profile === 'outlaw' ? 0.80 : 0.72);
+    pattern.forEach(step => {
+      const intervals = step.stack ?? (step.ivOffset === 6 ? [0, 6, 12] : [0, 7, 12]);
+      const isTritone = step.ivOffset === 6;
+      intervals.forEach(interval => {
+        events.push({
+          type: 'accompaniment',
+          note: this.constrainBaritoneOctave(root + interval),
+          time: step.t * TICK_TO_BEAT,
+          duration: step.d * TICK_TO_BEAT,
+          weight: clamp((step.mute ? 0.66 : 0.86) + tension * 0.12, 0.64, 0.96),
+          technique: 'hit',
+          dynamics: step.mute ? 'mf' : 'f',
+          phrasing: step.mute ? 'staccato' : 'legato',
+          params: {
+            attack: step.mute ? 0.003 : 0.005,
+            release: step.mute ? 0.14 : (profile === 'doom' ? 0.36 : 0.28),
+            drive: clamp(driveBase + tension * 0.10, 0.85, 1.0),
+            tritone: isTritone,
+            isPowerChord: true
+          }
         });
       });
-    }
+    });
     return events;
   }
 
@@ -783,55 +1122,51 @@ export class CyberBluesBrain {
     const hasSnare = categories.has('snare');
     const hasCymbalGroove = categories.has('hat') || categories.has('ride');
     const hasPerc = categories.has('perc');
-    const isHalfTimeStomp = this.mood === 'dark' || tension >= 0.70;
-    const useRideGroove = tension >= 0.62 || (epoch % 8 >= 4);
+    const profile = this.getRockProfile();
+    const isHalfTimeStomp = profile === 'doom' || (profile === 'desert' && tension >= 0.72) || tension >= 0.78;
+    const useRideGroove = profile === 'desert' || tension >= 0.60 || (epoch % 8 >= 4);
 
-    // 2. Достраиваем полную кухню там, где в аксиоме нет слоя (или если аксиома свелась к одному барабану).
+    const heavyParams = { isHeavyRock: true };
+    // 2. Мощная рок-кухня (Bonham / Bill Ward): жирная бочка с реверберацией, резкий малый, шипящий хэт/рэйд.
     if (!hasKick) {
       if (isHalfTimeStomp) {
-        [0, 4.5].forEach((t, i) => events.push({
-          type: 'drum_kick_reso', note: 36, time: t * TICK_TO_BEAT, duration: 0.1,
-          weight: i === 0 ? 1.22 : 1.02, technique: 'hit', dynamics: 'ff', phrasing: 'staccato'
+        [0, 4.5, 7.5].forEach((t, i) => events.push({
+          type: (i === 0 ? 'drum_kick_reverb' : 'drum_kick_reso') as any, note: 36, time: t * TICK_TO_BEAT, duration: 0.14,
+          weight: i === 0 ? 1.32 : 1.12, technique: 'hit', dynamics: 'ff', phrasing: 'staccato', params: heavyParams
         }));
-        if (tension >= 0.65) {
-          events.push({ type: 'drum_kick_reso', note: 36, time: 10.5 * TICK_TO_BEAT, duration: 0.1, weight: 0.96, technique: 'hit', dynamics: 'f', phrasing: 'staccato' });
-        }
+      } else if (profile === 'outlaw') {
+        [0, 4.5, 6, 10.5].forEach((t, i) => events.push({
+          type: (i === 0 ? 'drum_kick_reverb' : 'drum_kick_reso') as any, note: 36, time: t * TICK_TO_BEAT, duration: 0.12,
+          weight: i === 0 ? 1.32 : (t === 6 ? 1.18 : 1.04), technique: 'hit', dynamics: 'ff', phrasing: 'staccato', params: heavyParams
+        }));
       } else {
-        events.push({ type: 'drum_kick_reso', note: 36, time: 0, duration: 0.1, weight: 1.2, technique: 'hit', dynamics: 'ff', phrasing: 'staccato' });
-        events.push({ type: 'drum_kick_reso', note: 36, time: 4.5 * TICK_TO_BEAT, duration: 0.1, weight: 1.02, technique: 'hit', dynamics: 'f', phrasing: 'staccato' });
-        events.push({ type: 'drum_kick_reso', note: 36, time: 7.5 * TICK_TO_BEAT, duration: 0.1, weight: 1.06, technique: 'hit', dynamics: 'f', phrasing: 'staccato' });
+        [0, 4.5, 7.5].forEach((t, i) => events.push({
+          type: (i === 0 ? 'drum_kick_reverb' : 'drum_kick_reso') as any, note: 36, time: t * TICK_TO_BEAT, duration: 0.12,
+          weight: i === 0 ? 1.28 : 1.08, technique: 'hit', dynamics: 'ff', phrasing: 'staccato', params: heavyParams
+        }));
       }
     }
 
     if (!hasSnare) {
-      if (isHalfTimeStomp) {
+      // Держим драйвовый рок-бэкбит 3 и 9, чтобы даже на тяжёлых тактах ритм бил в грудь, а не засыпал.
+      const snareTicks = (isHalfTimeStomp && epoch % 4 === 0 && tension < 0.65) ? [6] : [3, 9];
+      snareTicks.forEach(t => events.push({
+        type: 'drum_snare', note: 38, time: t * TICK_TO_BEAT, duration: 0.14,
+        weight: 1.32, technique: 'hit', dynamics: 'ff', phrasing: 'staccato', params: heavyParams
+      }));
+      if (epoch % 2 === 1 || profile === 'outlaw') {
         events.push({
-          type: 'drum_snare', note: 38, time: 6 * TICK_TO_BEAT, duration: 0.1,
-          weight: 1.18, technique: 'hit', dynamics: 'ff', phrasing: 'staccato'
+          type: 'drum_snare_off' as any, note: 38, time: (snareTicks.length === 1 ? 10.5 : 7.5) * TICK_TO_BEAT, duration: 0.09,
+          weight: 0.62, technique: 'hit', dynamics: 'mf', phrasing: 'staccato', params: heavyParams
         });
-        events.push({
-          type: 'drum_snare_ghost_note', note: 38, time: 10.5 * TICK_TO_BEAT, duration: 0.08,
-          weight: 0.44, technique: 'hit', dynamics: 'p', phrasing: 'staccato'
-        });
-      } else {
-        [3, 9].forEach(t => events.push({
-          type: 'drum_snare', note: 38, time: t * TICK_TO_BEAT, duration: 0.1,
-          weight: 1.12, technique: 'hit', dynamics: 'ff', phrasing: 'staccato'
-        }));
-        if (epoch % 2 === 1) {
-          events.push({
-            type: 'drum_snare_ghost_note', note: 38, time: 7.5 * TICK_TO_BEAT, duration: 0.08,
-            weight: 0.40, technique: 'hit', dynamics: 'p', phrasing: 'staccato'
-          });
-        }
       }
     }
 
     if (!hasCymbalGroove) {
       [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].forEach(t => {
-        const isCrash = (t === 0 && (epoch % 4 === 0 || tension > 0.72));
-        const isOpenHat = !useRideGroove && t === 10.5 && epoch % 2 === 1;
-        const isBell = useRideGroove && t === 6 && tension >= 0.72;
+        const isCrash = (t === 0 && (epoch % 2 === 0 || tension > 0.65));
+        const isOpenHat = !useRideGroove && (t === 3 || t === 9 || t === 10.5);
+        const isBell = useRideGroove && (t === 0 || t === 6) && tension >= 0.60;
         const sample = isCrash
           ? 'drum_crash2'
           : (isBell
@@ -843,9 +1178,10 @@ export class CyberBluesBrain {
           type: sample as any,
           note: isCrash ? 49 : (isBell ? 53 : (useRideGroove ? 51 : (isOpenHat ? 46 : 42))),
           time: t * TICK_TO_BEAT,
-          duration: isCrash ? 1.5 : (useRideGroove ? 0.55 : (isOpenHat ? 0.3 : 0.1)),
-          weight: isCrash ? 0.85 : (isBell ? 0.48 : (isOpenHat ? 0.46 : (t % 3 === 0 ? 0.48 : 0.34))),
-          technique: 'hit'
+          duration: isCrash ? 1.8 : (useRideGroove ? 0.6 : (isOpenHat ? 0.35 : 0.12)),
+          weight: isCrash ? 0.96 : (isBell ? 0.68 : (isOpenHat ? 0.68 : (t % 3 === 0 ? 0.66 : 0.48))),
+          technique: 'hit',
+          params: heavyParams
         });
       });
     } else if (!categories.has('crash') && (epoch % 4 === 0 || tension > 0.72)) {
@@ -897,37 +1233,66 @@ export class CyberBluesBrain {
   }
 
   private renderMelodicSegment(epoch: number, chord: GhostChord, dna: SuiteDNA, type: string, phrase: any[], maxTick: number, timeScale: number, tension: number): FractalEvent[] {
+    const profile = this.getRockProfile();
     const totalBarsInPhrase = Math.ceil((maxTick * timeScale) / TICKS_PER_BAR);
     const startEpoch = this.soloistBusyUntilBar - totalBarsInPhrase;
     const mosaicBar = this.getMosaicIndex(epoch, startEpoch, totalBarsInPhrase, tension);
     const barOffset = mosaicBar * (TICKS_PER_BAR / timeScale);
     const barNotes = phrase.filter(n => n.t >= barOffset && n.t < barOffset + (TICKS_PER_BAR / timeScale));
     const goldenTicks = [0, 3, 6, 9];
-    const useNarrativeFilter = barNotes.length > 3;
+    const leadDrive = clamp((profile === 'doom' ? 0.86 : (profile === 'outlaw' ? 0.82 : 0.74)) + tension * 0.12, 0.72, 0.96);
 
-    return barNotes.map((n) => {
+    const out: FractalEvent[] = [];
+    barNotes.forEach((n, idx) => {
       const relativeTick = n.t - barOffset;
-      const isGolden = goldenTicks.some(gt => Math.abs(relativeTick - gt) < 0.1);
-      let weight = useNarrativeFilter ? (isGolden ? 0.95 : 0.3) : (isGolden ? 0.95 : 0.75);
-      let durationScale = useNarrativeFilter ? (isGolden ? 2.0 : 0.4) : (isGolden ? 1.5 : 1.0);
-      // #ЗАЧЕМ: Приоритет бендам и дабл-стопам — визитная карточка рок-блюза.
+      const isGolden = goldenTicks.some(gt => Math.abs(relativeTick - gt) < 0.12);
+      // Сохраняем плотность и кантилену аксиом Наследия (не урезаем не-golden ноты до 0.3 / 0.4)
+      const weight = isGolden ? 0.96 : (barNotes.length > 5 ? 0.66 : 0.78);
+      const durationScale = isGolden ? (profile === 'doom' ? 1.65 : 1.4) : 0.96;
       let tech: Technique = 'pick';
       if (n.tech === 'bn' || n.tech === 'vb') tech = 'bn';
       else if (n.tech === 'ds') tech = 'ds';
       else if (n.tech === 'sl') tech = 'sl';
+      else if (isGolden && tension >= 0.55) tech = 'bn';
 
       const rawNote = chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition + this.microTransposition;
-      return {
+      const mainNote = this.wrapMelody(rawNote);
+      const eventTime = relativeTick * TICK_TO_BEAT * timeScale;
+      const eventDur = clamp((n.d * TICK_TO_BEAT * timeScale) * durationScale, 0.22, 3.8);
+
+      out.push({
         type: type as any,
-        note: this.wrapMelody(rawNote),
-        time: relativeTick * TICK_TO_BEAT * timeScale,
-        duration: (n.d * TICK_TO_BEAT * timeScale) * durationScale,
+        note: mainNote,
+        time: eventTime,
+        duration: eventDur,
         weight,
         technique: tech as any,
-        phrasing: (useNarrativeFilter && !isGolden) ? 'staccato' : (n.phrasing || 'legato'),
-        params: { attack: n.params?.attack, release: n.params?.release }
-      };
+        dynamics: isGolden ? 'ff' : 'f',
+        phrasing: n.phrasing || 'legato',
+        params: {
+          attack: n.params?.attack ?? 0.005,
+          release: n.params?.release ?? (profile === 'doom' ? 1.4 : 0.95),
+          drive: leadDrive
+        }
+      });
+
+      // На редких тяжёлых акцентах doom/outlaw добавляем квинтовый дабл-стоп (визитная карточка Iommi/Sabbath)
+      if (isGolden && idx === 0 && barNotes.length <= 2 && tension >= 0.58 && (profile === 'doom' || profile === 'outlaw')) {
+        const useTritone = profile === 'doom' && getBluesBarIn12(epoch) % 4 === 3;
+        out.push({
+          type: type as any,
+          note: this.wrapMelody(mainNote + (useTritone ? 6 : 7)),
+          time: eventTime,
+          duration: eventDur * 0.9,
+          weight: clamp(weight * 0.72, 0.54, 0.74),
+          technique: 'ds' as any,
+          dynamics: 'f',
+          phrasing: 'legato',
+          params: { attack: 0.006, release: 1.1, drive: leadDrive, tritone: useTritone }
+        });
+      }
     });
+    return out;
   }
 
   private renderSymbioticBass(chord: GhostChord, epoch: number, tension: number, dna: SuiteDNA): FractalEvent[] {
@@ -938,80 +1303,159 @@ export class CyberBluesBrain {
       const barOffset = mosaicBar * TICKS_PER_BAR;
       let notes = this.currentBassAxiom.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR);
       notes = this.applyMutationLogic(notes, tension, this.seed + epoch);
+      const heritageDrive = clamp((this.getRockProfile() === 'doom' ? 0.80 : 0.72) + tension * 0.12, 0.70, 0.92);
       return notes.map(n => ({
         type: 'bass',
         note: this.constrainBassOctave(chord.rootNote - 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition + this.microTransposition),
         time: (n.t - barOffset) * TICK_TO_BEAT,
-        duration: n.d * TICK_TO_BEAT,
-        weight: 0.9,
+        duration: Math.max(0.35, n.d * TICK_TO_BEAT),
+        weight: 0.94,
         technique: 'pick',
-        params: { drive: 0.6 }
+        params: { drive: heritageDrive }
       }));
     }
-    // #ЗАЧЕМ: УБИРАЕМ walking bass — только тяжелый рифф.
     return this.renderHeavyRiffBass(chord, epoch, tension);
   }
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // #ЗАЧЕМ: Тяжелый рифф-бас с блюзовыми ходами (тоника → квинта → блюзовая терция).
-  // ─────────────────────────────────────────────────────────────────────────────
   private renderHeavyRiffBass(chord: GhostChord, epoch: number, tension: number): FractalEvent[] {
+    const profile = this.getRockProfile();
     const root = chord.rootNote - 12 + this.currentTransposition + this.microTransposition;
     const barInRiff = epoch % 4;
-    // #ЗАЧЕМ: Риффы построены на тонике, квинте и блюзовой терции/сексте.
-    const riff = [
-      [{ t: 0, n: root }, { t: 3, n: root }, { t: 6, n: root + 7 }, { t: 9, n: root }],
-      [{ t: 0, n: root }, { t: 4.5, n: root + 7 }, { t: 6, n: root }, { t: 9, n: root + 3 }],
-      [{ t: 0, n: root + 7 }, { t: 3, n: root + 5 }, { t: 6, n: root }, { t: 9, n: root + 10 }],
-      [{ t: 0, n: root }, { t: 3, n: root }, { t: 6, n: root + 3 }, { t: 9, n: root + 4 }]
-    ];
+    let riff: Array<Array<{ t: number; iv: number; d: number }>>;
+
+    if (profile === 'doom') {
+      // Black Sabbath / Geezer Butler: тяжелые тритоновые ходы и хроматический сполз
+      riff = [
+        [{ t: 0, iv: 0, d: 3.8 }, { t: 4.5, iv: 6, d: 1.3 }, { t: 6, iv: 7, d: 3.4 }, { t: 10.5, iv: 0, d: 1.3 }],
+        [{ t: 0, iv: 0, d: 2.8 }, { t: 3, iv: 3, d: 2.4 }, { t: 6, iv: 6, d: 2.2 }, { t: 9, iv: 5, d: 2.6 }],
+        [{ t: 0, iv: 0, d: 3.2 }, { t: 4.5, iv: 10, d: 1.3 }, { t: 6, iv: 7, d: 2.8 }, { t: 9, iv: 6, d: 2.5 }],
+        [{ t: 0, iv: 7, d: 2.6 }, { t: 3, iv: 6, d: 2.4 }, { t: 6, iv: 5, d: 2.4 }, { t: 9, iv: 3, d: 2.6 }],
+      ];
+    } else if (profile === 'outlaw') {
+      // Cyber Outlaw biker rock-blues stomp
+      riff = [
+        [{ t: 0, iv: 0, d: 2.2 }, { t: 3, iv: 0, d: 1.2 }, { t: 4.5, iv: 7, d: 1.2 }, { t: 6, iv: 10, d: 2.2 }, { t: 9, iv: 7, d: 2.2 }],
+        [{ t: 0, iv: 0, d: 2.2 }, { t: 3, iv: 3, d: 1.8 }, { t: 6, iv: 4, d: 2.2 }, { t: 9, iv: 7, d: 2.2 }],
+        [{ t: 0, iv: 7, d: 2.0 }, { t: 3, iv: 5, d: 2.0 }, { t: 6, iv: 3, d: 1.8 }, { t: 9, iv: 0, d: 2.4 }],
+        [{ t: 0, iv: 0, d: 2.0 }, { t: 3, iv: 6, d: 1.6 }, { t: 6, iv: 7, d: 2.2 }, { t: 9, iv: 10, d: 2.2 }],
+      ];
+    } else {
+      // Desert stoner blues-rock rolling octave/5th groove
+      riff = [
+        [{ t: 0, iv: 0, d: 3.4 }, { t: 4.5, iv: 7, d: 1.4 }, { t: 6, iv: 10, d: 3.0 }, { t: 9.5, iv: 7, d: 1.8 }],
+        [{ t: 0, iv: 0, d: 3.2 }, { t: 4.5, iv: 3, d: 1.4 }, { t: 6, iv: 7, d: 3.0 }, { t: 10.5, iv: 0, d: 1.2 }],
+        [{ t: 0, iv: 7, d: 3.0 }, { t: 4.5, iv: 5, d: 1.5 }, { t: 6, iv: 3, d: 2.8 }, { t: 9, iv: 0, d: 2.4 }],
+        [{ t: 0, iv: 0, d: 3.0 }, { t: 4.5, iv: 0, d: 1.2 }, { t: 6, iv: 3, d: 2.4 }, { t: 9, iv: 5, d: 2.4 }],
+      ];
+    }
+
+    const bassDrive = clamp((profile === 'doom' ? 0.82 : (profile === 'outlaw' ? 0.76 : 0.65)) + tension * 0.12, 0.62, 0.92);
     return riff[barInRiff].map(p => ({
       type: 'bass',
-      note: this.constrainBassOctave(p.n),
+      note: this.constrainBassOctave(root + p.iv),
       time: p.t * TICK_TO_BEAT,
-      duration: 2.5 * TICK_TO_BEAT,
-      weight: 0.95,
+      duration: p.d * TICK_TO_BEAT,
+      weight: 0.96,
       technique: 'pick',
-      params: { drive: 0.65 }
+      params: { drive: bassDrive }
     }));
   }
 
   private renderHeritageAccompaniment(chord: GhostChord, epoch: number, phrase: any[], type: InstrumentPart, dna: SuiteDNA, tension: number): FractalEvent[] {
+    const profile = this.getRockProfile();
     const totalBars = Math.ceil(this.currentAxiomMaxTick / TICKS_PER_BAR);
     const startEpoch = this.soloistBusyUntilBar - totalBars;
     const mosaicBar = this.getMosaicIndex(epoch, startEpoch, totalBars, tension);
     const barOffset = mosaicBar * TICKS_PER_BAR;
-    return phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR).map(n => {
+    const barNotes = phrase.filter(n => n.t >= barOffset && n.t < barOffset + TICKS_PER_BAR);
+    const barIn12 = getBluesBarIn12(epoch);
+    const strongTicks = [0, 3, 6, 9];
+    const drive = clamp((profile === 'doom' ? 0.85 : (profile === 'outlaw' ? 0.80 : 0.72)) + tension * 0.10, 0.70, 0.94);
+
+    const events: FractalEvent[] = [];
+    barNotes.forEach(n => {
+      const relTick = n.t - barOffset;
       const rawNote = chord.rootNote + 12 + (DEGREE_TO_SEMITONE[n.deg] || 0) + this.currentTransposition;
-      const finalNote = type === 'pianoAccompaniment' ? this.wrapMelody(rawNote) : this.constrainAccompanimentOctave(rawNote);
-      return {
-        type: type,
-        note: finalNote,
-        time: (n.t - barOffset) * TICK_TO_BEAT,
-        duration: Math.min(n.d, 6) * TICK_TO_BEAT,
-        weight: 0.78,
+      const isStrong = strongTicks.some(gt => Math.abs(relTick - gt) < 0.15);
+      const baseNote = type === 'pianoAccompaniment'
+        ? this.wrapMelody(rawNote)
+        : this.constrainBaritoneOctave(rawNote - 12);
+      const time = relTick * TICK_TO_BEAT;
+      const duration = Math.min(Math.max(n.d, 1.0), 5.2) * TICK_TO_BEAT;
+      const release = isStrong ? (profile === 'doom' ? 0.85 : 0.55) : 0.28;
+
+      events.push({
+        type,
+        note: baseNote,
+        time,
+        duration,
+        weight: isStrong ? 0.84 : 0.72,
         technique: 'hit',
-        params: { attack: n.params?.attack ?? 0.012, release: n.params?.release, drive: 0.65 }
-      };
+        dynamics: isStrong ? 'f' : 'mf',
+        phrasing: isStrong ? 'legato' : 'staccato',
+        params: { attack: n.params?.attack ?? 0.005, release: n.params?.release ?? Math.min(release, 0.38), drive, isPowerChord: type === 'accompaniment' }
+      });
+
+      // Превращаем одиночные ноты аккомпанемента Наследия в тяжёлые квинтовые/тритоновые пауэр-аккорды
+      if (type === 'accompaniment' && isStrong && barNotes.length <= 8) {
+        const useTritone = profile === 'doom' && tension >= 0.58 && (barIn12 === 3 || barIn12 === 7 || barIn12 === 11);
+        events.push({
+          type,
+          note: this.constrainBaritoneOctave(baseNote + (useTritone ? 6 : 7)),
+          time,
+          duration,
+          weight: isStrong ? 0.76 : 0.64,
+          technique: 'hit',
+          dynamics: 'f',
+          phrasing: 'legato',
+          params: { attack: 0.005, release: Math.min(release, 0.38), drive, tritone: useTritone, isPowerChord: true }
+        });
+      }
     });
+    return events;
   }
 
   private renderVirtuosoPiano(epoch: number, chord: GhostChord, tension: number, melodyEvents: FractalEvent[]): { events: FractalEvent[], style: string } {
     const events: FractalEvent[] = [];
-    const root = chord.rootNote + 12 + this.currentTransposition + this.microTransposition;
-    if (melodyEvents.length > 0) {
-      melodyEvents.forEach((m, i) => {
-        if (i % 2 === 0) events.push({
-          ...m,
+    const profile = this.getRockProfile();
+    const root = chord.rootNote + this.currentTransposition + this.microTransposition;
+    const drive = clamp((profile === 'doom' ? 0.66 : 0.72) + tension * 0.12, 0.58, 0.85);
+    const barIn12 = getBluesBarIn12(epoch);
+    const colorIv = (profile === 'doom' && (barIn12 === 3 || barIn12 === 9)) ? 6 : 7;
+
+    if (melodyEvents.length <= 2) {
+      // На паузах солиста хриплый Rhodes/B3 даёт весомый ответ квинтой/тритоном
+      [0, 6].forEach((t, idx) => {
+        events.push({
           type: 'pianoAccompaniment',
-          note: this.wrapMelody(m.note + (chord.chordType === 'minor' ? 3 : 4)),
-          weight: 0.65,
-          technique: 'hit' as any
+          note: this.constrainAccompanimentOctave(root + (idx === 1 ? colorIv : 0)),
+          time: t * TICK_TO_BEAT,
+          duration: (idx === 0 ? 3.2 : 2.6) * TICK_TO_BEAT,
+          weight: clamp(0.62 + tension * 0.14, 0.58, 0.78),
+          technique: 'hit' as any,
+          dynamics: 'mf',
+          phrasing: 'legato',
+          params: { attack: 0.01, release: 0.65, drive }
         });
       });
-      return { events, style: 'Shadow Support' };
+      return { events, style: profile === 'doom' ? 'Doom Rhodes Stab' : 'Gritty B3 Answer' };
     }
-    return { events: [], style: 'none' };
+
+    // При плотной мелодии добавляем сдержанные квинтовые акценты на 3 и 9 тиках без наслоения
+    [3, 9].forEach((t, idx) => {
+      events.push({
+        type: 'pianoAccompaniment',
+        note: this.constrainAccompanimentOctave(root + (idx === 0 ? 7 : 10)),
+        time: t * TICK_TO_BEAT,
+        duration: 1.8 * TICK_TO_BEAT,
+        weight: clamp(0.54 + tension * 0.12, 0.50, 0.68),
+        technique: 'hit' as any,
+        dynamics: 'mf',
+        phrasing: 'staccato',
+        params: { attack: 0.008, release: 0.35, drive }
+      });
+    });
+    return { events, style: 'Outlaw Key Stab' };
   }
 
   private renderLiquidBridge(epoch: number, chord: GhostChord, tension: number, hints: InstrumentHints): FractalEvent[] {
@@ -1096,18 +1540,18 @@ export class CyberBluesBrain {
             params: { 
                 rules: { 
                     categories: [
-                        { name: 'bongo', weight: 0.36 },
-                        { name: 'laser', weight: 0.26 },
-                        { name: 'metal', weight: 0.16 },
-                        { name: 'glass', weight: 0.12 },
-                        { name: 'wood', weight: 0.08 },
-                        { name: 'voice', weight: 0.02 }
+                        { name: 'metal', weight: 0.34 },
+                        { name: 'wood', weight: 0.22 },
+                        { name: 'glass', weight: 0.18 },
+                        { name: 'voice', weight: 0.14 },
+                        { name: 'laser', weight: 0.08 },
+                        { name: 'bongo', weight: 0.04 }
                     ] 
                 } 
             }
         });
     }
-    if (this.random.next() < 0.35) { // 35% шанс на Sparkles
+    if (this.random.next() < 0.08) { // минимальный блеск для тяжёлого рок-блюза
         events.push({
             type: 'sparkles' as any,
             note: 60,

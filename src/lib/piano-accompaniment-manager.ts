@@ -2,15 +2,20 @@
 import type { Note } from "@/types/music";
 import type { FractalEvent } from "@/types/fractal";
 import { buildMultiInstrument, type InstrumentAPI } from './instrument-factory';
-import { V2_PRESETS } from './presets-v2';
+import { V2_PRESETS, UNIFIED_V2_REGISTRY } from './presets-v2';
 import { SamplerPlayer } from './sampler-player';
 import { PIANO_SAMPLES } from './samples';
 
 /**
- * #ЗАЧЕМ: Реформа пианиста V2.6 — "One-Finger Tail Control".
- * #ЧТО: Для одноголосных нот с `params.isOneFinger === true` уменьшено добавочное удлинение
- *       с `+ 0.5с` до `+ 0.12с`, чтобы ноты не наслаивались друг на друга в Cafe's Blues.
- * #ЭФФЕКТ: Более собранная и лёгкая по голосам партия пианиста без гула и заиканий.
+ * @fileOverview Piano Accompaniment Manager V2.8 (Dynamic SB Overdrive Preset) — "Dispose Leak Fix & Params Forwarding".
+ * #ЧТО:
+ *   - В `dispose()` вызов `rhodesInstrument.disconnect()` заменён на `rhodesInstrument.dispose()`.
+ *   - В `schedule()` проброшены `e.params` (`isOneFinger`, `hand`, `attack`, `release`, `isAmbientArp`)
+ *     в Rhodes `noteOn(..., { ...note.params, tempo })`.
+ *   - Для одноголосных нот `isOneFinger === true` сохранено короткое удлинение `+ 0.12с`.
+ * #ЗАЧЕМ: Устранить утечку активных голосов/узлов Rhodes при переключении/закрытии и не терять
+ *         параметры огибающей и признак игры одним пальцем.
+ * #ЭФФЕКТ: Ноль зависших узлов Rhodes и контролируемый короткий релиз арпеджио/аккомпанемента.
  */
 export class PianoAccompanimentManager {
     private audioContext: AudioContext;
@@ -20,6 +25,8 @@ export class PianoAccompanimentManager {
     private rhodesInstrument: InstrumentAPI | null = null;
     private acousticSampler: SamplerPlayer;
     private currentMode: 'rhodes' | 'acoustic' = 'rhodes';
+    private activeSynthPresetName: string = 'ep_rhodes';
+    private isLoadingPreset = false;
 
     constructor(audioContext: AudioContext, destination: AudioNode) {
         this.audioContext = audioContext;
@@ -48,8 +55,36 @@ export class PianoAccompanimentManager {
         }
     }
 
-    public setInstrumentType(type: 'rhodes' | 'acoustic') {
+    public setInstrumentType(type: 'rhodes' | 'acoustic', synthPresetName?: string) {
         this.currentMode = type;
+        if (type === 'rhodes') {
+            const desired = (synthPresetName && synthPresetName in UNIFIED_V2_REGISTRY) ? synthPresetName : 'ep_rhodes';
+            if (desired !== this.activeSynthPresetName && !this.isLoadingPreset) {
+                void this.loadSynthPreset(desired);
+            }
+        }
+    }
+
+    private async loadSynthPreset(presetName: string) {
+        if (this.isLoadingPreset) return;
+        const preset = UNIFIED_V2_REGISTRY[presetName];
+        if (!preset) return;
+        this.isLoadingPreset = true;
+        try {
+            const next = await buildMultiInstrument(this.audioContext, {
+                type: (preset as any).type || 'synth',
+                preset,
+                output: this.destination
+            });
+            const old = this.rhodesInstrument;
+            this.rhodesInstrument = next;
+            this.activeSynthPresetName = presetName;
+            if (old) old.dispose();
+        } catch (e) {
+            // keep previous instrument
+        } finally {
+            this.isLoadingPreset = false;
+        }
     }
     
     public schedule(events: FractalEvent[], startTime: number, tempo: number, barCount: number = 0) {
@@ -59,11 +94,12 @@ export class PianoAccompanimentManager {
         if (filteredEvents.length === 0) return;
 
         const beatDuration = 60 / tempo;
-        const notes: Note[] = filteredEvents.map(e => ({
+        const notes: (Note & { params?: any })[] = filteredEvents.map(e => ({
             midi: e.note,
             time: e.time * beatDuration,
             duration: (e.duration * beatDuration) + (e.params?.isOneFinger ? 0.12 : 0.5),
-            velocity: e.weight
+            velocity: e.weight,
+            params: e.params
         }));
 
         if (this.currentMode === 'acoustic') {
@@ -72,7 +108,7 @@ export class PianoAccompanimentManager {
             notes.forEach(note => {
                 const noteOnTime = startTime + note.time;
                 if (isFinite(noteOnTime) && isFinite(note.duration) && note.duration > 0) {
-                    this.rhodesInstrument!.noteOn(note.midi, noteOnTime, note.velocity, note.duration, { tempo });
+                    this.rhodesInstrument!.noteOn(note.midi, noteOnTime, note.velocity, note.duration, { ...(note.params || {}), tempo });
                 }
             });
         }
@@ -91,7 +127,10 @@ export class PianoAccompanimentManager {
     public stop() { this.allNotesOff(); }
     public dispose() {
         this.stop();
-        if (this.rhodesInstrument) this.rhodesInstrument.disconnect();
+        if (this.rhodesInstrument) {
+            this.rhodesInstrument.dispose();
+            this.rhodesInstrument = null;
+        }
         this.acousticSampler.dispose();
     }
 }

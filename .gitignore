@@ -7,6 +7,9 @@
 /out/
 /.firebase/
 
+# Local environment / platform config excluded from GitHub sync
+/next.config.js
+
 # Chat screenshots uploaded in AI Studio
 /public/assets/aistudio/
 

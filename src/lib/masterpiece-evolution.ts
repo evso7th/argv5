@@ -1,25 +1,28 @@
 /**
  * @fileOverview Masterpiece Evolution Adapter (`masterpiece-evolution.ts`).
  * #ЧТО: Изолированный чистый адаптер, который при включённом флаге `masterpieceEvolution`
- *       мягко наследует эстетический характер (`baseTempo`, `tensionMap`) от подходящего
- *       по жанру и настроению лайкнутого трека (`masterpieces`) поверх готового `SuiteDNA`.
- * #ЗАЧЕМ: Замкнуть обратную связь «лайк пользователя -> характер будущих треков» без изменения
- *         `generateSuiteDNA()` и с мгновенным 1-в-1 откатом через `masterpieceEvolution: false`.
+ *       наследует эстетический характер (`baseTempo`, `tensionMap`, метаданные происхождения)
+ *       от подходящего по жанру и настроению трека из `masterpieces` поверх готового `SuiteDNA`.
+ * #ЗАЧЕМ: Замкнуть обратную связь «лайк пользователя -> характер будущих треков» с приоритетом
+ *         живых пользовательских лайков (`User_Like`) над автонаходками (`AI_Arbiter`),
+ *         используя калиброванный профиль жанр×настроение и мгновенный 1-в-1 откат.
  * #ЭФФЕКТ: Лайки реально формируют эволюцию оркестра в пределах рамок жанра и настроения,
- *          не искажая BPM явно выбранного Heritage-донора и не ломая воспроизводимость по `seed`.
+ *          не искажая BPM явно выбранного Heritage-донора и оставаясь полностью воспроизводимыми по `seed`.
  */
 
 import type { Genre, Mood, SuiteDNA } from '@/types/music';
 import {
   DEFAULT_GENETICS_FLAGS,
-  getGeneticsProfile,
   getMoodGroup,
+  getResolvedGeneticsProfile,
   isGenreCompatible,
   type GeneticsFlags,
 } from './genetics-config';
 
 export interface EvolvedSuiteDNA extends SuiteDNA {
   evolvedFromMasterpieceId?: string;
+  evolvedOrigin?: string;
+  evolvedDensityBias?: number;
 }
 
 function seededPickIndex(seed: number, length: number): number {
@@ -52,7 +55,7 @@ export function evolveSuiteDnaFromMasterpieces(
   if (!flags.enabled || !flags.masterpieceEvolution) return dna;
   if (!Array.isArray(options.masterpieces) || options.masterpieces.length === 0) return dna;
 
-  const profile = getGeneticsProfile(options.genre);
+  const profile = getResolvedGeneticsProfile(options.genre, options.mood);
   if (seededUnit(options.seed) > profile.evolution.chance) return dna;
 
   const targetMood = String(options.mood || '').toLowerCase();
@@ -65,7 +68,11 @@ export function evolveSuiteDnaFromMasterpieces(
 
   const exactMood = genreMatched.filter((m) => String(m.mood || '').toLowerCase() === targetMood);
   const groupMood = genreMatched.filter((m) => getMoodGroup(String(m.mood || '')) === targetMoodGroup);
-  const pool = exactMood.length > 0 ? exactMood : (groupMood.length > 0 ? groupMood : genreMatched);
+  const basePool = exactMood.length > 0 ? exactMood : (groupMood.length > 0 ? groupMood : genreMatched);
+
+  // Живые пользовательские лайки (`User_Like`) имеют приоритет над `AI_Arbiter`.
+  const userLikes = basePool.filter((m) => m.origin !== 'AI_Arbiter');
+  const pool = userLikes.length > 0 ? userLikes : basePool;
 
   const chosen = pool[seededPickIndex(options.seed, pool.length)];
   if (!chosen) return dna;
@@ -75,7 +82,8 @@ export function evolveSuiteDnaFromMasterpieces(
   const mpBpm = Number(chosen.bpm);
   if (!options.hasHeritageBpm && isFinite(mpBpm) && mpBpm > 20) {
     const [minBpm, maxBpm] = profile.evolution.bpmRange;
-    const blended = dna.baseTempo * 0.65 + mpBpm * 0.35;
+    const weight = chosen.origin === 'AI_Arbiter' ? 0.25 : 0.38;
+    const blended = dna.baseTempo * (1 - weight) + mpBpm * weight;
     const maxDrift = dna.baseTempo * profile.evolution.maxBpmDriftPct;
     const driftClamped = Math.max(dna.baseTempo - maxDrift, Math.min(dna.baseTempo + maxDrift, blended));
     nextTempo = Math.round(Math.max(minBpm, Math.min(maxBpm, driftClamped)));
@@ -83,9 +91,11 @@ export function evolveSuiteDnaFromMasterpieces(
 
   // Плавный сдвиг tensionMap в сторону плотности понравившегося трека.
   let nextTensionMap = dna.tensionMap;
+  let evolvedDensityBias: number | undefined;
   const mpDensity = Number(chosen.density);
   if (isFinite(mpDensity) && mpDensity >= 0 && mpDensity <= 1 && Array.isArray(dna.tensionMap)) {
-    const blend = profile.evolution.tensionBlend;
+    const blend = chosen.origin === 'AI_Arbiter' ? profile.evolution.tensionBlend * 0.65 : profile.evolution.tensionBlend;
+    evolvedDensityBias = Number(mpDensity.toFixed(3));
     nextTensionMap = dna.tensionMap.map((t) =>
       Math.max(0.05, Math.min(0.95, t * (1 - blend) + mpDensity * blend))
     );
@@ -95,6 +105,8 @@ export function evolveSuiteDnaFromMasterpieces(
     ...dna,
     baseTempo: nextTempo,
     tensionMap: nextTensionMap,
-    evolvedFromMasterpieceId: String(chosen.id || 'unknown'),
+    evolvedFromMasterpieceId: String(chosen.id || `seed-${chosen.seed || 'unknown'}`),
+    evolvedOrigin: String(chosen.origin || 'User_Like'),
+    ...(evolvedDensityBias !== undefined ? { evolvedDensityBias } : {}),
   };
 }

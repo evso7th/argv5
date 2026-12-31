@@ -1,14 +1,16 @@
 /**
  * @fileOverview Локальный кэш Наследия (DNA) в IndexedDB — для автономности и быстрого старта.
- * #ЗАЧЕМ: корпус (heritage_axioms + masterpieces) скачивается каждый запуск. Кэшируем локально:
- * старт мгновенный и офлайн, сеть только для фоновой ревалидации (stale-while-revalidate).
- *
- * ВАЖНО: структура соответствует скриншоту пользователя (один Store, три ключа).
+ * #ЧТО: Чтение/запись `axioms`, `masterpieces`, `syncedAt`, плюс `appendMasterpieceToDnaCache()`
+ *       и `saveMasterpiecesOnlyToDnaCache()`.
+ * #ЗАЧЕМ: Лайки пользователя должны мгновенно попадать в локальный кэш `masterpieces`
+ *         (без ожидания перезагрузки и без затирания кэшированных `axioms`).
+ * #ЭФФЕКТ: Обратная связь «лайк -> SuiteDNA» работает и онлайн, и офлайн с капом 500 записей.
  */
 
 const DB_NAME = 'AuraGrooveDNA';
 const STORE = 'dna';
 const DB_VERSION = 1;
+const MAX_CACHED_MASTERPIECES = 500;
 
 export interface DnaCache {
     axioms: any[] | null;
@@ -72,4 +74,25 @@ export async function saveDnaCache(axioms: any[], masterpieces: any[], now: numb
     } catch (e) {
         console.warn('[DNA Cache] Save failed', e);
     }
+}
+
+/** Сохранить только `masterpieces`, не затирая ранее закэшированные `axioms`. */
+export async function saveMasterpiecesOnlyToDnaCache(masterpieces: any[], now: number = Date.now()): Promise<void> {
+    if (!Array.isArray(masterpieces)) return;
+    const existing = await loadDnaCache();
+    await saveDnaCache(existing.axioms || [], masterpieces.slice(-MAX_CACHED_MASTERPIECES), now);
+}
+
+/** Мгновенно дописать новый лайкнутый трек (`masterpiece`) в локальный кэш с защитой от дублей. */
+export async function appendMasterpieceToDnaCache(masterpiece: any, now: number = Date.now()): Promise<any[]> {
+    if (!masterpiece) return [];
+    const existing = await loadDnaCache();
+    const list = Array.isArray(existing.masterpieces) ? [...existing.masterpieces] : [];
+    const sig = (m: any) => `${m?.seed ?? ''}:${String(m?.genre || '').toLowerCase()}:${String(m?.mood || '').toLowerCase()}`;
+    const targetSig = sig(masterpiece);
+    const deduped = list.filter((m) => sig(m) !== targetSig);
+    deduped.push(masterpiece);
+    const capped = deduped.slice(-MAX_CACHED_MASTERPIECES);
+    await saveDnaCache(existing.axioms || [], capped, now);
+    return capped;
 }

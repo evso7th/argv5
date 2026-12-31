@@ -1,11 +1,10 @@
 /**
- * @fileOverview Ambient Brain V140.0 — "Psychedelic Prog-Ambient".
- * #ЗАЧЕМ: Авторский психоделический прог-эмбиент (Shine On / Give Me the Good Earth):
- *         - accompaniment      = широкие пэды и аккорды (фундамент / ландшафт)
- *         - pianoAccompaniment = текучие медленные прог-арпеджио
- *         - melody             = парящая певучая линия (с фолбэком, без агрессивных мутаций)
- *         - harmony            = ТОЛЬКО «перчик»: теневая ритм-гитара (guitarChords / yamahaChords / telecasterChords)
- *         - drums              = почти полная замена ударных на живую ритмическую перкуссию
+ * @fileOverview Ambient Brain V140.1 — "Psychedelic Prog-Ambient (One-Finger Both Hands)".
+ * #ЧТО: Двуручная игра «одним пальцем» в аккомпанементе (`accompaniment` = левая рука, `pianoAccompaniment` = правая рука)
+ *       с отсечением наслоений пэдов и ограничением хвостов релиза.
+ * #ЗАЧЕМ: В Ambient пэды со сверхдлинным сустейном и релизом при наслоении аккордов перегружали аудиодвижок.
+ * #ЭФФЕКТ: Не более 1 одновременной ноты на каждой руке, отсутствие двойного нагромождения пэдов поверх Heritage,
+ *          плавный релиз мелодии (до `3.2s`) и стабильная работа без заиканий.
  */
 import type {
     FractalEvent,
@@ -121,6 +120,40 @@ export class AmbientBrain {
         return note;
     }
 
+    /**
+     * Жёсткое правило «одним пальцем» для одной руки: не более 1 ноты на тайм-слот,
+     * обрезка длительности предыдущей ноты перед следующей и кап числа нот за такт.
+     */
+    private enforceOneFinger(events: FractalEvent[], maxNotes: number, prefer: 'low' | 'high'): FractalEvent[] {
+        if (!events || events.length === 0) return [];
+        const bySlot = new Map<number, FractalEvent>();
+        for (const ev of events) {
+            if (!ev || !isFinite(ev.time) || !isFinite(ev.note)) continue;
+            const slot = Math.round(ev.time * 8);
+            const prev = bySlot.get(slot);
+            if (!prev) {
+                bySlot.set(slot, ev);
+            } else {
+                const betterPitch = prefer === 'low' ? ev.note < prev.note : ev.note > prev.note;
+                const samePitch = ev.note === prev.note;
+                if (betterPitch || (samePitch && (ev.weight ?? 0) > (prev.weight ?? 0))) {
+                    bySlot.set(slot, ev);
+                }
+            }
+        }
+        const sorted = Array.from(bySlot.values()).sort((a, b) => a.time - b.time);
+        const capped = sorted.slice(0, Math.max(1, maxNotes));
+        for (let i = 0; i < capped.length - 1; i++) {
+            const cur = capped[i];
+            const next = capped[i + 1];
+            const gap = next.time - cur.time;
+            if (gap > 0 && cur.duration >= gap) {
+                capped[i] = { ...cur, duration: Math.max(0.08, gap * 0.95) };
+            }
+        }
+        return capped;
+    }
+
     private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number): number {
         if (totalBars <= 0) return 0;
         const startOffset = calculateMusiNum(this.seed, 13, 0, totalBars);
@@ -217,7 +250,7 @@ export class AmbientBrain {
         const ensembleAnchor = this.axiomStartEpoch || 0;
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
-        // 1. ACCOMPANIMENT = прозрачный 3-голосный пэд-ландшафт (без двойного нагромождения)
+        // 1. ACCOMPANIMENT = левая рука строго «одним пальцем» (БЕЗ наслоения пэдов поверх Heritage!)
         let accompEvents: FractalEvent[] = [];
         let heritageAccompEvents: FractalEvent[] = [];
         if (hints.accompaniment) {
@@ -228,15 +261,24 @@ export class AmbientBrain {
                     const role = String(ax.role || '').toLowerCase();
                     if (role.includes('piano')) return;
                     const layer = this.renderHeritageLayer(resChord, epoch, ax.phrase, 'accompaniment', tension, mosaicBar, profile);
-                    heritageAccompEvents.push(...layer.map(ev => ({ ...ev, weight: Math.min(ev.weight, 0.42) })));
+                    heritageAccompEvents.push(...layer.map(ev => ({ ...ev, weight: Math.min(ev.weight, 0.44) })));
                 });
             }
 
-            const padEvents = renderAmbientPadChords(epoch, resChord, tension, profile, this.seed);
-            // Если звучит Heritage-аккомпанемент, оставляем от пэда только чистую квинту/октаву (2 голоса), иначе — прозрачный 3-голосный пэд.
-            accompEvents.push(...(heritageAccompEvents.length > 0 ? padEvents.slice(0, 2) : padEvents));
             if (heritageAccompEvents.length > 0) {
-                accompEvents.push(...heritageAccompEvents);
+                accompEvents = this.enforceOneFinger(heritageAccompEvents, 2, 'low').map(ev => ({
+                    ...ev,
+                    params: {
+                        ...(ev.params || {}),
+                        isOneFinger: true,
+                        hand: 'left',
+                        isAmbientPad: true,
+                        release: Math.min(ev.params?.release ?? 1.15, 1.25),
+                    },
+                }));
+            } else {
+                const padEvents = renderAmbientPadChords(epoch, resChord, tension, profile, this.seed);
+                accompEvents = this.enforceOneFinger(padEvents, 1, 'low');
             }
             events.push(...accompEvents);
         }
@@ -253,24 +295,34 @@ export class AmbientBrain {
             this.nextMischiefBar = epoch + waitBars;
         }
 
-        // 2. PIANO ACCOMPANIMENT = текучие медленные прог-арпеджио / Rhodes (или игривая пробежка)
+        // 2. PIANO ACCOMPANIMENT = правая рука строго «одним пальцем» (текучее арпеджио / Rhodes / пробежка)
         if (hints.pianoAccompaniment) {
             instrumentOverrides.pianoAccompaniment = profile.arpTimbre;
-            if (mischiefKind === 'piano_run') {
+            let rawPianoEvents: FractalEvent[] = [];
+            const isPianoRun = mischiefKind === 'piano_run';
+            if (isPianoRun) {
                 const run = renderAmbientPianoRun(epoch, resChord, tension, profile, this.seed);
                 mischiefLabel = run.label;
-                events.push(...run.events);
+                rawPianoEvents = run.events;
             } else {
                 const pianoAxioms = this.currentAccompAxioms.filter(ax => String(ax.role || '').toLowerCase().includes('piano'));
-                let pianoEvents: FractalEvent[] = [];
                 pianoAxioms.forEach(ax => {
-                    pianoEvents.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, 'pianoAccompaniment', tension, mosaicBar, profile));
+                    rawPianoEvents.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, 'pianoAccompaniment', tension, mosaicBar, profile));
                 });
-                if (pianoEvents.length === 0) {
-                    pianoEvents = renderAmbientArpeggio(epoch, resChord, tension, profile, this.seed);
+                if (rawPianoEvents.length === 0) {
+                    rawPianoEvents = renderAmbientArpeggio(epoch, resChord, tension, profile, this.seed);
                 }
-                events.push(...pianoEvents);
             }
+            const pianoEvents = this.enforceOneFinger(rawPianoEvents, isPianoRun ? 7 : 4, 'high').map(ev => ({
+                ...ev,
+                params: {
+                    ...(ev.params || {}),
+                    isOneFinger: true,
+                    hand: 'right',
+                    release: Math.min(ev.params?.release ?? 0.8, 0.9),
+                },
+            }));
+            events.push(...pianoEvents);
         }
 
         // 3. BASS = чистый 1–2-нотный фундамент (НИКОГДА не дублирует аккорды пэда в суб-бас!)
@@ -418,8 +470,13 @@ export class AmbientBrain {
                     dynamics: dyn,
                     phrasing: 'legato' as Phrasing,
                     params: {
-                        attack: isMelody ? Math.min(profile.melodyAttack, 0.03) : 0.25,
-                        release: isMelody ? profile.melodyRelease : 2.2
+                        attack: isMelody ? Math.min(profile.melodyAttack, 0.03) : (type === 'accompaniment' ? 0.35 : 0.04),
+                        release: isMelody ? Math.min(profile.melodyRelease, 3.2) : (type === 'accompaniment' ? 1.15 : 0.8),
+                        ...(isAccomp ? {
+                            isOneFinger: true,
+                            hand: type === 'accompaniment' ? 'left' : 'right',
+                            ...(type === 'accompaniment' ? { isAmbientPad: true } : {}),
+                        } : {}),
                     }
                 };
             })

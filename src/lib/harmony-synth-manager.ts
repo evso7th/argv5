@@ -8,8 +8,11 @@ import { V2_PRESETS, V1_TO_V2_PRESET_MAP } from './presets-v2';
 import { VIOLIN_SAMPLES } from "@/lib/samples";
 
 /**
- * @fileOverview Менеджер слоя гармонии V6.3 — "Leak Protection".
- * #ЗАЧЕМ: Ликвидация утечек через AbortController и очистку замыканий.
+ * @fileOverview Менеджер слоя гармонии V6.4 — "Leak Protection & Safe Dispose".
+ * #ЧТО: Добавлен флаг `disposed` для утилизации поздно загруженного синта и безопасный снимок
+ *       `cleanupControllers` при `dispose()`.
+ * #ЗАЧЕМ: Исключить утечку узлов и гонки при закрытии/перезапуске аудиодвижка.
+ * #ЭФФЕКТ: Чистая очистка ресурсов слоя гармонии за длинные сессии.
  */
 export class HarmonySynthManager {
     private audioContext: AudioContext;
@@ -25,6 +28,7 @@ export class HarmonySynthManager {
     private synth: any | null = null;
     private activeSynthPreset: string = 'none';
     private isChangingSynth = false;
+    private disposed = false;
     private cleanupControllers: Set<AbortController> = new Set();
 
     constructor(audioContext: AudioContext, destination: AudioNode) {
@@ -105,6 +109,10 @@ export class HarmonySynthManager {
                 preset: preset,
                 output: this.destination
             });
+            if (this.disposed) {
+                try { nextSynth.dispose?.(); } catch (e) {}
+                return;
+            }
             this.synth = nextSynth;
             this.activeSynthPreset = presetName;
         } catch (e) {} finally {
@@ -187,14 +195,16 @@ export class HarmonySynthManager {
 
     public stop() { this.allNotesOff(); }
     public dispose() {
+        this.disposed = true;
         this.stop();
-        this.cleanupControllers.forEach(controller => controller.abort());
+        Array.from(this.cleanupControllers).forEach(controller => controller.abort());
         this.cleanupControllers.clear();
         this.guitarChords.dispose();
         this.yamahaChords.dispose();
         this.violin.dispose();
         if (this.synth && this.synth.dispose) {
             this.synth.dispose();
+            this.synth = null;
         }
     }
 }

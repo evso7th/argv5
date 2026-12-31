@@ -200,7 +200,7 @@ export class FractalMusicEngine {
         this.bluesBrain = new BluesBrain(this.config.seed, this.config.mood, this.config.genre, useH);
         this.bluesBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
     } else if (this.config.genre === 'cyber_blues') {
-        this.cyberBluesBrain = new CyberBluesBrain(this.config.seed, this.config.mood, this.config.genre, useH);
+        this.cyberBluesBrain = new CyberBluesBrain(this.config.seed, this.config.mood, axiomHistory, axioms, selectedIds, anchor, this.config.genre, useH);
         this.cyberBluesBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
     } else if (this.config.genre === 'psybient' || this.config.genre === 'trance') {
         if (this.config.genre === 'psybient') {
@@ -221,6 +221,12 @@ export class FractalMusicEngine {
         this.ambientBrain.updateCloudAxioms(axioms, anchor, useH, axiomHistory, selectedIds);
     }
 
+    if (this.config.genre === 'cyber_blues' && !this.config.activeAnchorBpm && this.suiteDNA.baseTempo < 74) {
+        const rockTempo = ['epic', 'enthusiastic', 'joyful'].includes(this.config.mood)
+            ? 98
+            : (['calm', 'dreamy', 'contemplative'].includes(this.config.mood) ? 84 : 78);
+        this.suiteDNA.baseTempo = rockTempo;
+    }
     this.config.tempo = this.suiteDNA.baseTempo;
     this.isInitialized = true;
   }

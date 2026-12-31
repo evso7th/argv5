@@ -1,11 +1,14 @@
 /**
- * @fileOverview Accompaniment Synth Manager V2.6 — "One-Finger & Staccato Tail Discipline".
- * #ЗАЧЕМ: Ранее ко всем не-леворучным нотам аккомпанемента жёстко добавлялось `+ 1.5с`
- *         длительности, из-за чего короткие удары органа/синта в Cafe's Blues наслаивались
- *         друг на друга по 60–75 голосов.
- * #ЧТО: Для событий с `phrasing === 'staccato'` или `params.isOneFinger === true`
- *       добавляется короткий хвост `0.12с` вместо `1.5с` (длинные пады Ambient/Psybient не затронуты).
- * #ЭФФЕКТ: Чёткий, не размазанный и лёгкий по CPU аккомпанемент в блюзе без наложения хвостов.
+ * @fileOverview Accompaniment Synth Manager V2.8 (Power Chord Dry Gate & SB Instant Switch) — "Cleanup Hygiene & Ambient Pad Discipline".
+ * #ЧТО:
+ *   - Ключи отложенной очистки переведены с `Date.now()` на монотонный счётчик `cleanupSeq`,
+ *     добавлен флаг `disposed` для защиты от гонки при асинхронном `loadInstrument()`.
+ *   - Для событий `isOneFinger === true` / `staccato` сохранено короткое удлинение `+ 0.12с`
+ *     (теперь действует и на одноголосные пэды Ambient).
+ *   - Снижение HPF до `42 Гц` применяется только к левой руке без `isAmbientPad`, чтобы пэды не гудели.
+ * #ЗАЧЕМ: Убрать потерю ссылок `AbortController`/таймеров при частых сменах пресетов и не допустить
+ *         перегруза низкими частотами на пэдах Ambient.
+ * #ЭФФЕКТ: Чистая утилизация старых инструментов без утечек и разборчивый пэд-слой.
  */
 import type { FractalEvent } from '@/types/fractal';
 import type { PlayableNote as Note } from "@/types/music";
@@ -24,6 +27,8 @@ export class AccompanimentSynthManagerV2 {
     private activePresetName: string = 'none';
     private preamp: GainNode;
     private isChangingInstrument = false;
+    private disposed = false;
+    private cleanupSeq = 0;
     private cleanupControllers = new Map<string, AbortController>();
 
     private telecasterSampler: TelecasterGuitarSampler;
@@ -59,26 +64,28 @@ export class AccompanimentSynthManagerV2 {
         }
     }
 
-    private scheduleCleanup(inst: any, delayMs: number, id: string) {
+    private scheduleCleanup(inst: any, delayMs: number, prefix: string) {
+        const id = `${prefix}-${++this.cleanupSeq}`;
         const controller = new AbortController();
         this.cleanupControllers.set(id, controller);
 
         const timeoutId = setTimeout(() => {
+            this.cleanupControllers.delete(id);
             try { 
-                if (inst.dispose) {
+                if (inst && inst.dispose) {
                     inst.dispose();
                 }
             } catch (e) {}
-            this.cleanupControllers.delete(id);
         }, delayMs);
 
         controller.signal.addEventListener('abort', () => {
             clearTimeout(timeoutId);
+            this.cleanupControllers.delete(id);
         }, { once: true });
     }
     
     private async loadInstrument(presetName: string, instrumentType: 'synth' | 'organ' | 'guitar' = 'synth') {
-        if (this.isChangingInstrument) return;
+        if (this.disposed || this.isChangingInstrument) return;
         this.isChangingInstrument = true;
 
         const preset = UNIFIED_V2_REGISTRY[presetName];
@@ -94,12 +101,17 @@ export class AccompanimentSynthManagerV2 {
                 output: this.preamp
             });
 
+            if (this.disposed) {
+                try { newInstrument.dispose?.(); } catch (e) {}
+                return;
+            }
+
             const oldInst = this.instrument;
             this.instrument = newInstrument;
             this.activePresetName = presetName;
 
             if (oldInst) {
-                this.scheduleCleanup(oldInst, 2500, `loadInstrument-${Date.now()}`);
+                this.scheduleCleanup(oldInst, 2500, 'loadInstrument');
             }
         } catch (error) {
             // error logged centrally
@@ -119,8 +131,9 @@ export class AccompanimentSynthManagerV2 {
 
         const notesToPlay: Note[] = filtered.map(e => {
             const isLeftHand = e.params?.hand === 'left';
-            const isShort = isLeftHand || e.phrasing === 'staccato' || e.params?.isOneFinger === true;
-            const extraDuration = isShort ? 0.12 : 1.5;
+            const isPowerChord = e.params?.isPowerChord === true;
+            const isShort = isPowerChord || isLeftHand || e.phrasing === 'staccato' || e.params?.isOneFinger === true;
+            const extraDuration = isPowerChord ? 0.08 : (isShort ? 0.12 : 1.5);
             return {
                 midi: e.note,
                 time: e.time * beatDuration,
@@ -135,7 +148,8 @@ export class AccompanimentSynthManagerV2 {
         if (instrumentHint && instrumentHint !== this.activePresetName && !this.isChangingInstrument) {
             const mappedHint = V1_TO_V2_PRESET_MAP[instrumentHint] || instrumentHint;
             if (mappedHint !== this.activePresetName) {
-                if (notesToPlay.length === 0 || this.activePresetName === 'none' || barCount % 4 === 0) {
+                const isImmediateRockSwitch = mappedHint.startsWith('sb_') && !this.activePresetName.startsWith('sb_');
+                if (isImmediateRockSwitch || notesToPlay.length === 0 || this.activePresetName === 'none' || barCount % 4 === 0) {
                     this.setInstrument(mappedHint);
                 }
             }
@@ -155,10 +169,11 @@ export class AccompanimentSynthManagerV2 {
 
         if (!this.instrument) return;
 
-        // Открываем нижний регистр HPF, когда в такте играет левая рука (унисон с басом).
-        const hasLeftHand = notesToPlay.some(n => n.params?.hand === 'left');
+        // Открываем нижний регистр HPF только для не-пэдовой левой руки (басовый унисон в блюзе).
+        const hasPowerChords = notesToPlay.some(n => n.params?.isPowerChord === true);
+        const hasBassUnisonLeftHand = notesToPlay.some(n => n.params?.hand === 'left' && !n.params?.isAmbientPad);
         if (this.instrument.setHpf) {
-            const targetHpf = hasLeftHand ? 42 : (this.instrument.preset?.hpf ?? 140);
+            const targetHpf = hasPowerChords ? 95 : (hasBassUnisonLeftHand ? 42 : (this.instrument.preset?.hpf ?? 140));
             this.instrument.setHpf(targetHpf);
         }
 
@@ -191,7 +206,7 @@ export class AccompanimentSynthManagerV2 {
        } else {
            if (this.instrument) {
                const oldInst = this.instrument;
-               this.scheduleCleanup(oldInst, 2500, `setInstrument-${Date.now()}`);
+               this.scheduleCleanup(oldInst, 2500, 'setInstrument');
                this.instrument = null;
            }
            this.activePresetName = instrumentName;
@@ -207,13 +222,15 @@ export class AccompanimentSynthManagerV2 {
     public stop() { this.allNotesOff(); }
 
     public dispose() {
+        this.disposed = true;
         this.stop();
-        for (const [, controller] of this.cleanupControllers) {
+        for (const controller of Array.from(this.cleanupControllers.values())) {
             controller.abort();
         }
         this.cleanupControllers.clear();
         if (this.instrument && this.instrument.dispose) {
             this.instrument.dispose();
+            this.instrument = null;
         }
         this.preamp.disconnect();
     }

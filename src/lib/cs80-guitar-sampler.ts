@@ -3,8 +3,12 @@ import { dbToGain } from './guitar-loudness';
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Yamaha CS-80 Sampler V6.7 — "Leak Resilience".
- * #ЗАЧЕМ: Устранение утечки GainNode (PLAN №3901).
+ * @fileOverview Yamaha CS-80 Sampler V6.8 — "Smooth Release & Clean Params".
+ * #ЗАЧЕМ: Устранение раздутия AudioParamTimeline и обрыва длинных мелодических хвостов CS-80.
+ * #ЧТО:
+ *   - В `setOutputTrim()` и `setPreampGain()` добавлен `cancelScheduledValues(now)`.
+ *   - В `playSample()` релиз растягивается до `5.0s` (ПК, хвост до `7.0s`) с `tau = fadeLen / 5.0` (-43.5 dB к `stopTime`).
+ * #ЭФФЕКТ: Длинное певучее затухание без щелчков и без накопления событий автоматизации.
  */
 
 const CS80_NOTE_NAMES = ["c", "c", "d", "eb", "e", "f", "f", "g", "g", "a", "bb", "b"];
@@ -69,13 +73,17 @@ export class CS80GuitarSampler {
     }
 
     public setOutputTrim(db: number) {
-        if (isFinite(db)) this.outputTrim.gain.setTargetAtTime(dbToGain(db), this.audioContext.currentTime, 0.02);
+        if (!isFinite(db)) return;
+        const now = this.audioContext.currentTime;
+        this.outputTrim.gain.cancelScheduledValues(now);
+        this.outputTrim.gain.setTargetAtTime(dbToGain(db), now, 0.02);
     }
 
     public setPreampGain(gain: number) {
-        if (isFinite(gain)) {
-            this.preamp.gain.setTargetAtTime(gain, this.audioContext.currentTime, 0.02);
-        }
+        if (!isFinite(gain)) return;
+        const now = this.audioContext.currentTime;
+        this.preamp.gain.cancelScheduledValues(now);
+        this.preamp.gain.setTargetAtTime(gain, now, 0.02);
     }
 
     async init(): Promise<boolean> {
@@ -157,14 +165,23 @@ export class CS80GuitarSampler {
         source.connect(gainNode).connect(this.preamp);
 
         const pitchRate = Math.pow(2, (targetMidi - sampleMidi) / 12);
-        const playbackRate = isFinite(pitchRate) ? pitchRate : 1.0;
-        source.playbackRate.value = playbackRate;
+        const safeRate = isFinite(pitchRate) && pitchRate > 0 ? pitchRate : 1.0;
+        source.playbackRate.value = safeRate;
 
         gainNode.gain.setValueAtTime(0, playTime);
         gainNode.gain.linearRampToValueAtTime(velocity, playTime + 0.01);
-        
-        const stopTime = playTime + 6.0;
-        gainNode.gain.setTargetAtTime(0.0001, playTime + duration, 1.2); 
+
+        const isMobile = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+        const bufDur = isFinite(buffer.duration) && buffer.duration > 0 ? buffer.duration / safeRate : 5.0;
+        const maxTotalSec = isMobile ? 5.0 : Math.max(5.0, Math.min(Math.max(bufDur, 5.0), 7.0));
+        const safeDur = Math.max(0.05, isFinite(duration) ? duration : 1.0);
+        const releaseStartOffset = Math.min(safeDur, Math.max(0.05, maxTotalSec - (isMobile ? 0.6 : 1.2)));
+        const releaseStart = playTime + releaseStartOffset;
+        const stopOffset = Math.min(maxTotalSec, releaseStartOffset + (isMobile ? 1.8 : 5.0));
+        const stopTime = playTime + stopOffset;
+        const fadeLen = Math.max(0.25, stopTime - releaseStart);
+        const releaseTau = fadeLen / 5.0;
+        gainNode.gain.setTargetAtTime(0.0001, releaseStart, releaseTau);
 
         source.start(playTime);
         source.stop(stopTime);

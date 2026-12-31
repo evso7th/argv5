@@ -1,16 +1,18 @@
 /**
- * @fileOverview Audio Engine Context V105.3 — "Fault-Isolated Scheduling & Safe Tempo".
- * #ЗАЧЕМ: В `scheduleEvents()` барабаны планировались первыми без `try/catch` вокруг остальных
- *         менеджеров — сбой в любом из следующих слоёв оставлял слышной только бочку/барабаны.
+ * @fileOverview Audio Engine Context V105.4 — "Full Unmount Cleanup & Visibility GC".
+ * #ЗАЧЕМ: За 40+ минут работы в фоне и при перемонтировании накапливались неочищенные менеджеры,
+ *         таймеры и события автоматизации EQ, ухудшая отклик и звук.
  * #ЧТО:
- *   - Добавлен безопасный `safeTempo` (`20..300 BPM`, фолбэк `75`).
- *   - Каждый менеджер (`drums`, `bass`, `accompaniment`, `melody`, `harmony`, `piano`, `sparkles`, `sfx`)
- *     изолирован собственным `try/catch`.
- *   - Подключена запись `saveDnaCache(rawAxioms, rawMasterpieces, Date.now())` после загрузки
- *     из Firestore и передача `masterpieces` и `geneticsFlags` в воркер (`resolveGeneticsFlags()`).
+ *   - Сохранена изоляция планировщика `try/catch` и безопасный `safeTempo` (`20..300 BPM`).
+ *   - В `setEQGainCallback` добавлен `cancelScheduledValues(now)`.
+ *   - В цикл сборки мусора добавлен обработчик `visibilitychange` для немедленного `collectExpiredVoices()`
+ *     при возвращении вкладки из фона.
+ *   - Подключён `registerMasterpiece()` + `saveMasterpiecesOnlyToDnaCache()`: каждый лайк
+ *     мгновенно кэшируется в IndexedDB и отправляется в воркер без перезагрузки.
+ *   - В unmount-очистке вызывается `.dispose()` на всех 13 менеджерах/сэмплерах, останавливаются
+ *     `previewTimeoutRef`, `previewInstrumentRef`, `mediaRecorderRef` и отключаются все шинные узлы.
  *   - Дефолтные лимиты голосов сохранены: `256` (ПК) / `64` (мобильные).
- * #ЭФФЕКТ: Ошибка в отдельном инструменте больше никогда не заглушает весь остальной ансамбль,
- *          а Наследие и лайки реально кэшируются офлайн и питают декларативную генетику.
+ * #ЭФФЕКТ: Чистое освобождение ресурсов при длительных сессиях и переходах без деградации звука.
  */
 'use client';
 
@@ -29,7 +31,7 @@ import { TelecasterGuitarSampler } from '@/lib/telecaster-guitar-sampler';
 import { DarkTelecasterSampler } from '@/lib/dark-telecaster-sampler';
 import { CS80GuitarSampler } from '@/lib/cs80-guitar-sampler';
 import { GUITAR_LOUDNESS_TRIM_DB } from '@/lib/guitar-loudness';
-import { loadDnaCache, saveDnaCache } from '@/lib/dna-cache';
+import { loadDnaCache, saveDnaCache, saveMasterpiecesOnlyToDnaCache, appendMasterpieceToDnaCache } from '@/lib/dna-cache';
 import { resolveGeneticsFlags } from '@/lib/genetics-config';
 import { BroadcastEngine } from '@/lib/broadcast-engine';
 import { backgroundMediaService } from '@/lib/background-media-service';
@@ -76,6 +78,7 @@ interface AudioEngineContextType {
   updateSettings: (settings: Partial<WorkerSettings>) => void;
   refreshCloudAxioms: () => Promise<void>;
   syncDna: () => Promise<void>;
+  registerMasterpiece: (mp: any) => void;
   resetWorker: () => void;
   setVolume: (part: string, volume: number) => void;
   setInstrument: (part: 'bass' | 'melody' | 'accompaniment' | 'harmony' | 'pianoAccompaniment', name: any) => void;
@@ -328,6 +331,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
   const setEQGainCallback = useCallback((idx: number, val: number) => {
     if (eqNodesRef.current[idx] && audioContextRef.current) {
       const now = audioContextRef.current.currentTime;
+      eqNodesRef.current[idx].gain.cancelScheduledValues(now);
       eqNodesRef.current[idx].gain.setTargetAtTime(val, now, 0.02);
     }
   }, []);
@@ -396,7 +400,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
     try {
         if (pianoAccompanimentManagerRef.current) { 
-            pianoAccompanimentManagerRef.current.setInstrumentType(instrumentHints?.pianoAccompaniment === 'piano' ? 'acoustic' : 'rhodes'); 
+            pianoAccompanimentManagerRef.current.setInstrumentType(instrumentHints?.pianoAccompaniment === 'piano' ? 'acoustic' : 'rhodes', instrumentHints?.pianoAccompaniment); 
             pianoAccompanimentManagerRef.current.schedule(events, barStartTime, safeTempo, barCount); 
         }
     } catch (e) { console.error('[AudioEngine] piano schedule failed:', e); }
@@ -440,11 +444,22 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       if (rawAxioms.length > 0) {
           applyAxiomsToEngine(rawAxioms);
           void saveDnaCache(rawAxioms, rawMasterpieces, Date.now());
+      } else if (rawMasterpieces.length > 0) {
+          void saveMasterpiecesOnlyToDnaCache(rawMasterpieces, Date.now());
       }
       workerRef.current?.postMessage({ command: 'update_masterpieces', data: rawMasterpieces });
       workerRef.current?.postMessage({ command: 'update_genetics_flags', data: resolveGeneticsFlags() });
     } catch (e) {}
   }, [db, applyAxiomsToEngine]);
+
+  const registerMasterpiece = useCallback((mp: any) => {
+    if (!mp) return;
+    void appendMasterpieceToDnaCache(mp, Date.now()).then((updated) => {
+      if (updated.length > 0) {
+        workerRef.current?.postMessage({ command: 'update_masterpieces', data: updated });
+      }
+    });
+  }, []);
 
   const loadDnaFromCache = useCallback(async (): Promise<boolean> => {
     const cache = await loadDnaCache();
@@ -791,20 +806,74 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
 
   useEffect(() => {
     if (isPlaying && isInitialized) {
-        const interval = setInterval(() => {
+        const flushExpired = () => {
             if (isPlayingRef.current && audioContextRef.current) {
                 collectExpiredVoices(audioContextRef.current.currentTime);
             }
-        }, isMobile ? 750 : 500);
-        return () => clearInterval(interval);
+        };
+        const interval = setInterval(flushExpired, isMobile ? 750 : 500);
+        const onVisibility = () => {
+            if (typeof document !== 'undefined' && !document.hidden) flushExpired();
+        };
+        if (typeof document !== 'undefined') {
+            document.addEventListener('visibilitychange', onVisibility);
+        }
+        return () => {
+            clearInterval(interval);
+            if (typeof document !== 'undefined') {
+                document.removeEventListener('visibilitychange', onVisibility);
+            }
+        };
     }
   }, [isPlaying, isInitialized]);
 
   useEffect(() => {
     return () => {
         if (applyMixTimeoutRef.current) { clearTimeout(applyMixTimeoutRef.current); applyMixTimeoutRef.current = null; }
+        if (previewTimeoutRef.current) { clearTimeout(previewTimeoutRef.current); previewTimeoutRef.current = null; }
+        if (previewInstrumentRef.current) {
+            try { previewInstrumentRef.current.allNotesOff(); previewInstrumentRef.current.dispose(); } catch (e) {}
+            previewInstrumentRef.current = null;
+        }
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+            try { mediaRecorderRef.current.stop(); } catch (e) {}
+        }
+        mediaRecorderRef.current = null;
         if (broadcastEngineRef.current?.isActive()) broadcastEngineRef.current.stop();
-        if (workerRef.current) workerRef.current.terminate();
+        if (workerRef.current) { workerRef.current.terminate(); workerRef.current = null; }
+
+        const managerRefs = [
+            melodyManagerV2Ref,
+            bassManagerV2Ref,
+            accompanimentManagerV2Ref,
+            harmonyManagerRef,
+            pianoAccompanimentManagerRef,
+            sfxSynthManagerRef,
+            sparklePlayerRef,
+            blackGuitarSamplerRef,
+            telecasterSamplerRef,
+            darkTelecasterSamplerRef,
+            iCs80SamplerRef,
+            drumMachineRef,
+            foundryDrumMachineRef
+        ];
+        managerRefs.forEach((ref) => {
+            try { (ref.current as any)?.dispose?.(); } catch (e) {}
+            ref.current = null;
+        });
+
+        eqNodesRef.current.forEach((node) => { try { node.disconnect(); } catch (e) {} });
+        eqNodesRef.current = [];
+        Object.keys(gainNodesRef.current).forEach((k) => {
+            try { gainNodesRef.current[k]?.disconnect(); } catch (e) {}
+            gainNodesRef.current[k] = null;
+        });
+        [foundryDrumsGainNodeRef, samplersMasterGainRef, masterGainNodeRef, speakerGainNodeRef, masterLimiterRef].forEach((ref) => {
+            try { ref.current?.disconnect(); } catch (e) {}
+            ref.current = null;
+        });
+        recDestRef.current = null;
+
         globalPurge(); 
         if (audioContextRef.current) { audioContextRef.current.close().catch(() => {}); audioContextRef.current = null; }
         backgroundMediaService.disable(); backgroundMediaService.releaseWakeLock();
@@ -834,7 +903,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
           workerRef.current.postMessage({ command: 'update_settings', data: s }); 
         } 
       },
-      refreshCloudAxioms, syncDna: refreshCloudAxioms, getWorker: () => workerRef.current, resetWorker: () => { stopAllSounds(); nextBarTimeRef.current = 0; setCurrentBar(0); workerRef.current?.postMessage({ command: 'reset' }); },
+      refreshCloudAxioms, syncDna: refreshCloudAxioms, registerMasterpiece, getWorker: () => workerRef.current, resetWorker: () => { stopAllSounds(); nextBarTimeRef.current = 0; setCurrentBar(0); workerRef.current?.postMessage({ command: 'reset' }); },
       setVolume: setVolumeCallback, 
       setInstrument: async (part: any, name: any) => { if (!isInitialized) return; const p = (V1_TO_V2_PRESET_MAP as any)[name] || name; if (part === 'bass' && bassManagerV2Ref.current) await bassManagerV2Ref.current.setInstrument(p || name); else if (part === 'melody' && melodyManagerV2Ref.current) await melodyManagerV2Ref.current.setInstrument(p || name); else if (part === 'accompaniment' && accompanimentManagerV2Ref.current) await accompanimentManagerV2Ref.current.setInstrument(p || name); else if (part === 'harmony' && harmonyManagerRef.current) await harmonyManagerRef.current.setInstrument(p || name); },
       setBassTechnique: () => {}, setTextureSettings: (s: any) => { setVolumeCallback('sparkles', s.sparkles.enabled ? s.sparkles.volume : 0); setVolumeCallback('sfx', s.sfx.enabled ? s.sfx.volume : 0); },
@@ -855,7 +924,7 @@ export const AudioEngineProvider = ({ children }: { children: React.ReactNode })
       setVolumeCallback, calibrationGains, setCalibrationGain, toggleBroadcastCallback, triggerVinyl,
       stopAllSounds, currentBar, totalBars, currentTrackName, tension, scheduleEvents,
       dnaSourcePreference, isPreviewPlaying, isPreviewLooping, startPreview, stopPreview, updatePreviewPreset, togglePreviewLoop,
-      setEQGainCallback, applyFullMix, setVoiceLimitWithSave
+      setEQGainCallback, applyFullMix, setVoiceLimitWithSave, registerMasterpiece
   ]);
 
   return <AudioEngineContext.Provider value={contextValue}>{children}</AudioEngineContext.Provider>;

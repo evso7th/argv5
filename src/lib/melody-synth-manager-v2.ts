@@ -1,7 +1,9 @@
 /**
- * @fileOverview Melody Synth Manager V2.7 — "Direct Routing & Bass Samplers".
- * #ЗАЧЕМ: Поддержка сэмплеров для баса и мгновенное переключение хинтов.
- * #ОБНОВЛЕНО: Нормализация начального преампа до 0.5.
+ * @fileOverview [V2.9 Cyber Blues SB Guitar Layering] Melody Synth Manager V2.8 — "Cleanup Hygiene & Safe Dispose".
+ * #ЧТО: Ключи отложенной очистки переведены с `Date.now()` на монотонный счётчик `cleanupSeq`,
+ *       добавлен флаг `disposed` для утилизации инструмента при завершении загрузки после `dispose()`.
+ * #ЗАЧЕМ: Исключить потерю таймеров/`AbortController` и утечку узлов при частых переключениях тембров.
+ * #ЭФФЕКТ: Стабильная память при длительных сессиях с сохранением всех сэмплерных маршрутов.
  */
 import type { FractalEvent } from '@/types/fractal';
 import type { PlayableNote as Note } from "@/types/music";
@@ -35,6 +37,8 @@ export class MelodySynthManagerV2 {
     private activePresetName: string = 'none';
     private preamp: GainNode;
     private isChangingInstrument = false;
+    private disposed = false;
+    private cleanupSeq = 0;
     private cleanupControllers = new Map<string, AbortController>();
 
     constructor(
@@ -76,26 +80,28 @@ export class MelodySynthManagerV2 {
         }
     }
 
-    private scheduleCleanup(inst: any, delayMs: number, id: string) {
+    private scheduleCleanup(inst: any, delayMs: number, prefix: string) {
+        const id = `${prefix}-${++this.cleanupSeq}`;
         const controller = new AbortController();
         this.cleanupControllers.set(id, controller);
 
         const timeoutId = setTimeout(() => {
+            this.cleanupControllers.delete(id);
             try { 
-                if (inst.dispose) {
+                if (inst && inst.dispose) {
                     inst.dispose();
                 }
             } catch (e) {}
-            this.cleanupControllers.delete(id);
         }, delayMs);
 
         controller.signal.addEventListener('abort', () => {
             clearTimeout(timeoutId);
+            this.cleanupControllers.delete(id);
         }, { once: true });
     }
 
     private async loadInstrument(presetName: string, instrumentType: 'bass' | 'synth' | 'organ' | 'guitar' = 'synth') {
-        if (this.isChangingInstrument) return;
+        if (this.disposed || this.isChangingInstrument) return;
         this.isChangingInstrument = true;
 
         const preset = instrumentType === 'bass'
@@ -114,12 +120,17 @@ export class MelodySynthManagerV2 {
                 output: this.preamp
             });
             
+            if (this.disposed) {
+                try { newInstrument.dispose?.(); } catch (e) {}
+                return;
+            }
+
             const oldInst = this.synth;
             this.synth = newInstrument;
             this.activePresetName = presetName;
 
             if (oldInst) {
-                this.scheduleCleanup(oldInst, 2500, `loadInstrument-${Date.now()}`);
+                this.scheduleCleanup(oldInst, 2500, 'loadInstrument');
             }
         } catch (error) {
             // Error logged centrally
@@ -188,7 +199,7 @@ export class MelodySynthManagerV2 {
         if (!this.synth) return;
         
         // Layering for dirty guitar feel (desktop only to keep mobile audio light)
-        if (!isMobileDevice && this.partName === 'melody' && (currentActive === 'guitar_muffLead' || currentActive === 'guitar_shineOn')) { 
+        if (!isMobileDevice && this.partName === 'melody' && (currentActive === 'guitar_muffLead' || currentActive === 'guitar_shineOn' || currentActive === 'sb_guitar_muffLead' || currentActive === 'sb_guitar_shineOn')) { 
             this.blackAcousticSampler.schedule(notesToPlay, barStartTime, tempo, true);
         }
         
@@ -214,7 +225,7 @@ export class MelodySynthManagerV2 {
            // Если это сэмплер, гасим синт и переключаем флаг
            if (this.synth) {
                const old = this.synth;
-               this.scheduleCleanup(old, 2500, `to-sampler-${Date.now()}`);
+               this.scheduleCleanup(old, 2500, 'to-sampler');
                this.synth = null;
            }
            this.activePresetName = instrumentName;
@@ -243,10 +254,14 @@ export class MelodySynthManagerV2 {
     public stop() { this.allNotesOff(); }
 
     public dispose() {
+        this.disposed = true;
         this.stop();
-        for (const [, controller] of this.cleanupControllers) controller.abort();
+        for (const controller of Array.from(this.cleanupControllers.values())) controller.abort();
         this.cleanupControllers.clear();
-        if (this.synth && this.synth.dispose) this.synth.dispose();
+        if (this.synth && this.synth.dispose) {
+            this.synth.dispose();
+            this.synth = null;
+        }
         this.preamp.disconnect();
     }
 }

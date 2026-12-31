@@ -1,13 +1,16 @@
 /**
- * @fileOverview Universal Music Theory Utilities V9.0 — "Direct Sampler & Organ Routing".
- * #ЗАЧЕМ: В Cafe's Blues (`joyful` / `enthusiastic`) имена органов `organ_jimmy_smith` и `organ_prog`
- *         не находились в реестре и падали в тяжёлый 3-осцилляторный пила-пэд `'synth'` (втрое выше нагрузка
- *         на CPU/полифонию), а `telecasterChords` отсутствовал в списке сэмплеров и также падал в `'synth'`.
+ * @fileOverview Universal Music Theory Utilities V9.1 — "Cyber Blues Sabbath SB Routing".
+ * #ЗАЧЕМ: Для жанра `cyber_blues` функция `resolveSemanticTimbre` ошибочно использовала префикс
+ *         Foundry (`fo`) вместо пресетов Black Sabbath / Cyber Outlaw (`sb_`), из-за чего
+ *         инструменты Наследия звучали индустриально или сбрасывались в чистые пресеты, а не
+ *         в тяжёлый рок-блюз. Кроме того, отсутствовал роутинг тяжёлого баса `bass_sabbath_fuzz`.
  * #ЧТО:
- *   - Добавлен `'telecasterchords'` в белый список сэмплеров `resolveSemanticTimbre`.
- *   - Неизвестные органные алиасы `organ_jimmy_smith` и `organ_prog` (не из `sb_`/`fo_`) направляются
- *     в лёгкий 1-осцилляторный `'organ'` вместо `'synth'`.
- * #ЭФФЕКТ: В Cafe's Blues звучат лёгкие органы и сэмплер Telecaster Chords вместо тяжёлого 3-osc пэда.
+ *   - Для `cyber_blues` префикс переключён на `sb_` с явным маппингом гитар (`sb_guitar_shineOn`,
+ *     `sb_guitar_muffLead`, `sb_guitar_clean`, `darkTelecaster`), органов (`sb_organ`, `sb_organ_prog`,
+ *     `sb_organ_soft_jazz`), пэдов (`sb_synth*`), Rhodes (`sb_ep_rhodes_warm`) и баса (`bass_sabbath_fuzz` / `bass_rock_pick`).
+ *   - В `safePool` баса добавлены `bass_sabbath_fuzz` и `bass_rock_pick`.
+ *   - Сохранена логика всех остальных жанров (`foundry`, `blues`, `ambient`, `trance`, `psybient`, `reggae`).
+ * #ЭФФЕКТ: Аксиомы Наследия для Cyber Blues всегда получают аутентичные тембры Black Sabbath и Cyber Outlaw Blues.
  */
 
 import type { 
@@ -89,16 +92,29 @@ export function findGeneticFillerAxiom(pool: any[], role: string, tension: numbe
 }
 
 export function resolveSemanticTimbre(hint: any, tension: number, part: string, genre: Genre = 'ambient'): string {
+    const isCyberBlues = genre === 'cyber_blues';
+    const isFoundry = genre === 'foundry';
     const isMelody = part === 'melody';
-    const isAccomp = part === 'accompaniment' || part === 'pianoAccompaniment' || part === 'harmony';
-    const getMelodyFallback = () => tension < 0.7 ? 'guitar_shineOn' : 'guitar_muffLead';
-    const getAccompFallback = () => (genre === 'foundry' || genre === 'cyber_blues') ? 'foorgansoftjazz' : 'organ_soft_jazz';
+    const isPiano = part === 'pianoAccompaniment';
+    const isAccomp = part === 'accompaniment' || isPiano || part === 'harmony';
+    const getMelodyFallback = () => isCyberBlues
+        ? (tension < 0.52 ? 'sb_guitar_shineOn' : 'sb_guitar_muffLead')
+        : (tension < 0.7 ? 'guitar_shineOn' : 'guitar_muffLead');
+    const getAccompFallback = () => {
+        if (isCyberBlues) {
+            if (isPiano) return tension < 0.65 ? 'sb_ep_rhodes_warm' : 'sb_organ_soft_jazz';
+            if (part === 'harmony') return 'telecasterChords';
+            return tension < 0.42 ? 'sb_organ_soft_jazz' : (tension < 0.78 ? 'sb_organ' : 'sb_organ_prog');
+        }
+        return isFoundry ? 'foorgansoftjazz' : 'organ_soft_jazz';
+    };
 
     try {
         if (!hint || hint === 'none' || hint === 'melody' || hint === 'accomp') {
+            if (part === 'bass') return isCyberBlues ? (tension < 0.35 ? 'bass_rock_pick' : 'bass_sabbath_fuzz') : 'bass_blues';
             if (isMelody) return getMelodyFallback();
             if (isAccomp) return getAccompFallback();
-            return 'synth'; 
+            return isCyberBlues ? 'sb_synth' : 'synth';
         }
         
         let targetHint = hint;
@@ -118,7 +134,12 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
         if (DYNAMIC_GROUP_ALIASES[clean]) clean = DYNAMIC_GROUP_ALIASES[clean];
 
         if (part === 'bass') {
-            const safePool = ['bass_jazz_warm', 'bass_ambient', 'bass_jazz_fretless', 'bass_blues', 'bass_house', 'bass_808', 'cs80', 'telecaster'];
+            const safePool = ['bass_jazz_warm', 'bass_ambient', 'bass_jazz_fretless', 'bass_blues', 'bass_house', 'bass_808', 'bass_rock_pick', 'bass_sabbath_fuzz', 'cs80', 'telecaster'];
+            if (isCyberBlues) {
+                if (clean === 'bassrockpick' || clean === 'rockpick') return tension < 0.45 ? 'bass_rock_pick' : 'bass_sabbath_fuzz';
+                if (clean === 'basssabbathfuzz' || clean === 'sabbathfuzz') return 'bass_sabbath_fuzz';
+                return tension < 0.35 ? 'bass_rock_pick' : 'bass_sabbath_fuzz';
+            }
             if (clean === 'dynamicbass') {
                 if (tension < 0.35) return 'bass_ambient';
                 if (tension < 0.65) return 'bass_jazz_warm';
@@ -131,7 +152,56 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
             return 'bass_blues';
         }
 
-        const prefix = (genre === 'foundry' || genre === 'cyber_blues') ? 'fo' : '';
+        // Выделенная маршрутизация Cyber Blues -> Black Sabbath / Cyber Outlaw (sb_*)
+        if (isCyberBlues) {
+            if (part === 'harmony') return 'telecasterChords';
+            if (clean === 'dynamicorgan' || clean === 'organjimmysmith' || clean === 'organprog') {
+                if (tension < 0.35) return 'sb_organ_soft_jazz';
+                if (tension < 0.72) return 'sb_organ';
+                return 'sb_organ_prog';
+            }
+            if (clean === 'dynamicpad' || clean.includes('pad')) {
+                if (tension < 0.35) return 'sb_synth';
+                if (tension < 0.72) return 'sb_synth_ambient_pad_lush';
+                return 'sb_synth_cave_pad';
+            }
+            if (clean === 'dynamiclead' || clean.includes('mufflead')) return 'sb_guitar_muffLead';
+            if (clean.includes('shineon') || clean.includes('electricguitar')) {
+                return tension < 0.62 ? 'sb_guitar_shineOn' : 'sb_guitar_muffLead';
+            }
+            if (clean === 'dynamichybrid1' || clean === 'dynamichybrid2' || clean === 'dynamicblackshine') {
+                if (tension < 0.35) return 'darkTelecaster';
+                if (tension < 0.68) return 'sb_guitar_shineOn';
+                return 'sb_guitar_muffLead';
+            }
+            if (clean === 'darktelecaster') return 'darkTelecaster';
+            if (clean === 'telecaster') return isMelody ? 'darkTelecaster' : 'sb_guitar_clean';
+            if (clean === 'telecasterchords' || clean === 'guitarchords' || clean === 'yamahachords') {
+                return isMelody ? 'sb_guitar_shineOn' : 'telecasterChords';
+            }
+            if (clean === 'blackacoustic' || clean === 'acousticguitar' || clean === 'guitarclean' || clean === 'sbguitarclean') {
+                return isMelody ? 'darkTelecaster' : 'sb_guitar_clean';
+            }
+            if (clean === 'cs80') return isMelody ? 'sb_guitar_shineOn' : 'sb_synth_ambient_pad_lush';
+            if (clean.includes('rhodes') || clean.includes('piano') || clean.includes('ep')) {
+                return isMelody ? 'sb_guitar_shineOn' : 'sb_ep_rhodes_warm';
+            }
+            if (clean.includes('organ')) {
+                return clean.includes('soft') || clean.includes('jazz')
+                    ? (tension < 0.65 ? 'sb_organ_soft_jazz' : 'sb_organ')
+                    : (tension >= 0.78 ? 'sb_organ_prog' : 'sb_organ');
+            }
+            if (clean.includes('synth') || clean.includes('lead')) {
+                return isMelody ? 'sb_guitar_muffLead' : 'sb_synth';
+            }
+            const sbTarget = clean.startsWith('sb') ? clean : 'sb' + clean;
+            const regKeys = Object.keys(UNIFIED_V2_REGISTRY);
+            const matchedSb = regKeys.find(k => k.startsWith('sb_') && normalizeStr(k) === sbTarget);
+            if (matchedSb) return matchedSb;
+            return isMelody ? getMelodyFallback() : getAccompFallback();
+        }
+
+        const prefix = isFoundry ? 'fo' : '';
         if (clean === 'dynamicorgan') {
             if (tension < 0.4) return prefix ? 'foorgansoftjazz' : 'organ_soft_jazz';
             if (tension < 0.75) return prefix ? 'foorgan' : 'organ';
@@ -195,7 +265,7 @@ export function resolveSemanticTimbre(hint: any, tension: number, part: string, 
 
         return mappedRaw || mappedClean || 'synth';
     } catch (e) {
-        return part === 'bass' ? 'bass_blues' : 'synth'; 
+        return part === 'bass' ? (isCyberBlues ? 'bass_sabbath_fuzz' : 'bass_blues') : (isCyberBlues ? 'sb_synth' : 'synth');
     }
 }
 

@@ -1,16 +1,25 @@
 /**
- * @fileOverview Trance Brain V39.6 — "Full Ensemble All Moods".
- * #ЗАЧЕМ: В не-dark настроениях trance не генерировались accompaniment, pianoAccompaniment,
- *         harmony и почти не было ударных.
+ * @fileOverview Trance Brain V2.1 — "Dark Trance Dramaturgical Soloist Acts (+ Rock-Root Electric Guitar Cameos)".
  * #ЧТО:
- *   - Снято ограничение `if (isDarkTrance)` на генерацию ударных, гитарной гармонии,
- *     пиано-украшений и аккомпанемента.
- *   - Характер всех партий дифференцирован по настроению: dark сохраняет прежний жёсткий
- *     psy/dark-trance; calm/dreamy/contemplative получают мягкий воздушный грув, тёплое пиано
- *     и сдержанную гармонию; joyful/enthusiastic/epic/anxious/melancholic — выразительный транс.
- *   - Учтён флаг hints.sfx в renderAtmosphericEvents.
- * #ЭФФЕКТ: Все 7 партий (бас, мелодия, аккомпанемент, пианист, гармония, SFX, ударные)
- *          звучат в любом настроении жанра trance с сохранением его музыкального характера.
+ *   - В `dark`-режиме `trance` работает режиссёр из 8 актов солиста: 6 чисто электронных
+ *     (`acid_lead` / `sb_synth`, `hypno_synth` / `fosynth`, `cs80_voyage` / `cs80`,
+ *     `cathedral_organ` / `organ`, `glass_organ` / `organ_soft_jazz`, `cave_pad_lead` / `fosynthcavepad`)
+ *     + 2 дозированных электрогитарных акта-аллюзии на роковые корни (~20% трека):
+ *     `shine_echo` (`guitar_shineOn`) и `dark_guitar_lead` (`sb_guitar_muffLead`).
+ *   - Основа остаётся 100% трансовой: электронный бас (`bass_trance_acid`, `bass_cs80`, `bass_ambient_dark`, `bass_808`),
+ *     синтезаторная гармония (без `guitarChords`), широкие электронные пэды под гитарами и снейр-ролл на переходах.
+ *   - Зеркальные подложки (включая чистый `cathedral_organ` над тёплым перегруженным
+ *     `sb_synth_ambient_pad_lush`), электронный бас (`bass_trance_acid`, `bass_cs80`,
+ *     `bass_ambient_dark`, `bass_808`), синтезаторная гармония (`synth_ambient_pad_lush` /
+ *     `synth` вместо `guitarChords` в dark-режиме), вдох с трансовым билдапом на `endBar - 1`.
+ *   - Использован равномерный хеш `dramaturgyHash` (вместо кластеризующего `calculateMusiNum`).
+ *   - Исправлен несуществующий пресет `synth_pluck` на `fosynth` в ярких не-dark настроениях.
+ *   - Сохранена полная логика всех остальных настроений `trance` и ансамбля из 7 партий.
+ * #ЗАЧЕМ: Перенести живую вариативную драматургию смены солистов из Cyber Blues в Dark Trance,
+ *         сохранив 100% электронный/гипнотический характер транса (без блюза и рока).
+ * #ЭФФЕКТ: Каждый dark-trance трек развивается по собственному сценарию (8/12/16-тактовые акты,
+ *          привязанные к `T` и 4-тактовым границам), с чистым разделением спектров,
+ *          дыханием на переходах и отображением активного акта в `narrative`.
  */
 
 import type {
@@ -58,6 +67,49 @@ class SeededRNG {
 
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
+type TranceSoloistAct =
+  | 'acid_lead'
+  | 'hypno_synth'
+  | 'cs80_voyage'
+  | 'cathedral_organ'
+  | 'glass_organ'
+  | 'cave_pad_lead'
+  | 'shine_echo'
+  | 'dark_guitar_lead';
+
+interface TranceActState {
+  act: TranceSoloistAct;
+  accompPreset: string;
+  bassPreset: string;
+  harmonyPreset: string;
+  pianoPreset: string;
+  startBar: number;
+  endBar: number;
+  index: number;
+}
+
+const TRANCE_ACT_MELODY_PRESET: Record<TranceSoloistAct, string> = {
+  acid_lead: 'sb_synth',
+  hypno_synth: 'fosynth',
+  cs80_voyage: 'cs80',
+  cathedral_organ: 'organ',
+  glass_organ: 'organ_soft_jazz',
+  cave_pad_lead: 'fosynthcavepad',
+  shine_echo: 'guitar_shineOn',
+  dark_guitar_lead: 'sb_guitar_muffLead',
+};
+
+const TRANCE_ACT_WEIGHT_SCALE: Record<TranceSoloistAct, number> = {
+  acid_lead: 1.00,
+  hypno_synth: 1.02,
+  cs80_voyage: 1.16,
+  cathedral_organ: 0.88,
+  glass_organ: 0.90,
+  cave_pad_lead: 1.08,
+  shine_echo: 0.94,
+  dark_guitar_lead: 0.96,
+};
+
 export class TranceBrain {
   private seed: number = 0;
   private mood: Mood = 'calm';
@@ -85,6 +137,8 @@ export class TranceBrain {
   private axiomStartEpoch: number = 0;
 
   private readonly MELODY_CEILING = 71;
+  private currentActState: TranceActState | null = null;
+  private actCounter: number = 0;
 
   constructor(seed: number = 1337, mood: Mood = 'calm', genre: Genre = 'psybient', useHeritage: boolean = true) {
     this.seed = seed;
@@ -133,6 +187,175 @@ export class TranceBrain {
     while (note < 28) note += 12;
     while (note > 45) note -= 12;
     return note;
+  }
+
+  private constrainBedOctave(midi: number): number {
+    let note = midi;
+    if (!isFinite(note)) return 48;
+    while (note < 38) note += 12;
+    while (note > 58) note -= 12;
+    return note;
+  }
+
+  /** Равномерный детерминированный хеш для драматургии актов (calculateMusiNum — сумма цифр). */
+  private dramaturgyHash(a: number, b: number, c: number, mod: number): number {
+    if (mod <= 0) return 0;
+    let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(c | 0, 2147483647)) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177) | 0;
+    h = (h ^ (h >>> 16)) >>> 0;
+    return h % mod;
+  }
+
+  private isOrganTranceAct(act: TranceSoloistAct): boolean {
+    return act === 'cathedral_organ' || act === 'glass_organ';
+  }
+
+  private isCleanSingleNoteAct(act: TranceSoloistAct): boolean {
+    return act === 'cs80_voyage' || act === 'cave_pad_lead' || act === 'shine_echo' || this.isOrganTranceAct(act);
+  }
+
+  private isGuitarTranceAct(act: TranceSoloistAct): boolean {
+    return act === 'shine_echo' || act === 'dark_guitar_lead';
+  }
+
+  private pickTranceBed(act: TranceSoloistAct, tension: number, actIndex: number): {
+    accompPreset: string;
+    bassPreset: string;
+    harmonyPreset: string;
+    pianoPreset: string;
+  } {
+    const r = this.dramaturgyHash(this.seed, actIndex + 1, act.length * 131 + Math.round(tension * 100), 100);
+    if (act === 'acid_lead') {
+      const accompPreset = r < 50 ? 'fosynthambientpadlush' : (r < 75 ? 'synth_ambient_pad_lush' : 'sb_synth_cave_pad');
+      return { accompPreset, bassPreset: 'bass_trance_acid', harmonyPreset: 'synth', pianoPreset: 'ep_rhodes' };
+    }
+    if (act === 'hypno_synth') {
+      const accompPreset = r < 45 ? 'sb_synth_cave_pad' : (r < 80 ? 'fosynthambientpadlush' : 'foorgan');
+      const bassPreset = r < 70 ? 'bass_trance_acid' : 'bass_cs80';
+      return { accompPreset, bassPreset, harmonyPreset: 'synth', pianoPreset: 'foeprhodeswarm' };
+    }
+    if (act === 'cs80_voyage') {
+      const accompPreset = r < 55 ? 'sb_synth_ambient_pad_lush' : 'fosynth';
+      return { accompPreset, bassPreset: 'bass_cs80', harmonyPreset: 'synth_ambient_pad_lush', pianoPreset: 'ep_rhodes' };
+    }
+    if (act === 'cathedral_organ') {
+      // Чистый соборный drawbar-орган над тёплой перегруженной электронной подложкой — трансовый аналог контраста
+      const accompPreset = r < 50 ? 'sb_synth_ambient_pad_lush' : (r < 80 ? 'sb_synth_cave_pad' : 'fosynth');
+      const bassPreset = tension < 0.45 ? 'bass_ambient_dark' : 'bass_trance_acid';
+      return { accompPreset, bassPreset, harmonyPreset: 'synth_ambient_pad_lush', pianoPreset: 'sb_ep_rhodes_warm' };
+    }
+    if (act === 'glass_organ') {
+      const accompPreset = r < 55 ? 'sb_synth_cave_pad' : 'fosynthambientpadlush';
+      const bassPreset = tension < 0.50 ? 'bass_ambient_dark' : 'bass_cs80';
+      return { accompPreset, bassPreset, harmonyPreset: 'synth_ambient_pad_lush', pianoPreset: 'ep_rhodes' };
+    }
+    if (act === 'shine_echo') {
+      // Кристально-прозрачная электрогитара над широким трансовым пэдом и плавным CS80/ambient басом
+      const accompPreset = r < 55 ? 'sb_synth_ambient_pad_lush' : 'fosynthambientpadlush';
+      const bassPreset = tension < 0.45 ? 'bass_ambient_dark' : 'bass_cs80';
+      return { accompPreset, bassPreset, harmonyPreset: 'synth_ambient_pad_lush', pianoPreset: 'ep_rhodes' };
+    }
+    if (act === 'dark_guitar_lead') {
+      // Насыщенный рок-соло выход строго на чистой электронной ритм-секции (без перегруженного гитарного аккомпанемента!)
+      const accompPreset = r < 50 ? 'fosynthambientpadlush' : (r < 80 ? 'sb_synth_cave_pad' : 'foorgansoftjazz');
+      const bassPreset = tension >= 0.55 ? 'bass_trance_acid' : 'bass_cs80';
+      return { accompPreset, bassPreset, harmonyPreset: 'synth', pianoPreset: 'ep_rhodes' };
+    }
+    // cave_pad_lead
+    const accompPreset = r < 60 ? 'synth_ambient_pad_lush' : 'foorgansoftjazz';
+    const bassPreset = tension < 0.55 ? 'bass_ambient_dark' : 'bass_808';
+    return { accompPreset, bassPreset, harmonyPreset: 'synth_ambient_pad_lush', pianoPreset: 'ep_rhodes' };
+  }
+
+  private pickNextTranceAct(epoch: number, tension: number, prevAct: TranceSoloistAct | null): TranceSoloistAct {
+    const actIndex = this.actCounter;
+    let pool: TranceSoloistAct[];
+    if (tension < 0.42) {
+      pool = ['cs80_voyage', 'cave_pad_lead', 'glass_organ', 'hypno_synth', 'shine_echo'];
+    } else if (tension <= 0.72) {
+      pool = ['acid_lead', 'acid_lead', 'hypno_synth', 'cs80_voyage', 'cathedral_organ', 'glass_organ', 'cave_pad_lead', 'shine_echo', 'dark_guitar_lead'];
+    } else {
+      pool = ['acid_lead', 'acid_lead', 'hypno_synth', 'cs80_voyage', 'cathedral_organ', 'dark_guitar_lead'];
+    }
+    const filtered = prevAct
+      ? pool.filter(a => a !== prevAct || (tension >= 0.80 && a === 'acid_lead'))
+      : pool;
+    const finalPool = filtered.length > 0 ? filtered : pool;
+    const idx = this.dramaturgyHash(this.seed, epoch + 1, actIndex * 37 + finalPool.length, finalPool.length);
+    return finalPool[idx];
+  }
+
+  private ensureTranceAct(epoch: number, tension: number, isPartTransition: boolean): TranceActState {
+    const canSwitchOnBoundary = epoch % 4 === 0;
+    const cur = this.currentActState;
+    const shouldInit = !cur;
+    const shouldRotate = Boolean(cur && canSwitchOnBoundary && (epoch >= cur.endBar || (isPartTransition && epoch - cur.startBar >= 8)));
+
+    if (shouldInit || shouldRotate) {
+      const nextAct = this.pickNextTranceAct(epoch, tension, cur ? cur.act : null);
+      const durOptions = [8, 12, 16];
+      const durIdx = this.dramaturgyHash(this.seed, this.actCounter + 11, epoch * 17 + 5, durOptions.length);
+      const barDur = durOptions[durIdx];
+      const actIndex = this.actCounter++;
+      const bed = this.pickTranceBed(nextAct, tension, actIndex);
+      this.currentActState = {
+        act: nextAct,
+        ...bed,
+        startBar: epoch,
+        endBar: epoch + barDur,
+        index: actIndex,
+      };
+    }
+    return this.currentActState!;
+  }
+
+  private wrapTranceActNote(midi: number, act: TranceSoloistAct): number {
+    if (act === 'cathedral_organ') {
+      let v = midi;
+      while (v < 60) v += 12;
+      while (v > 79) v -= 12;
+      return v;
+    }
+    if (act === 'glass_organ') {
+      let v = midi;
+      while (v < 62) v += 12;
+      while (v > 81) v -= 12;
+      return v;
+    }
+    if (act === 'cave_pad_lead') {
+      let v = midi;
+      while (v < 55) v += 12;
+      while (v > 79) v -= 12;
+      return v;
+    }
+    if (act === 'cs80_voyage') {
+      let v = midi;
+      while (v < 55) v += 12;
+      while (v > 81) v -= 12;
+      return v;
+    }
+    if (act === 'shine_echo') {
+      let v = midi;
+      while (v < 57) v += 12;
+      while (v > 81) v -= 12;
+      return v;
+    }
+    if (act === 'dark_guitar_lead') {
+      let v = midi;
+      while (v < 55) v += 12;
+      while (v > 79) v -= 12;
+      return v;
+    }
+    if (act === 'acid_lead') {
+      let v = midi;
+      while (v < 55) v += 12;
+      while (v > 82) v -= 12;
+      return v;
+    }
+    let v = midi;
+    while (v < 57) v += 12;
+    while (v > 84) v -= 12;
+    return v;
   }
 
   private getMosaicIndex(epoch: number, startEpoch: number, totalBars: number): number {
@@ -235,6 +458,8 @@ export class TranceBrain {
     const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, totalTrackBars);
 
     const isDarkTrance = this.mood === 'dark';
+    const actState = isDarkTrance ? this.ensureTranceAct(epoch, tension, Boolean(navInfo.isPartTransition)) : null;
+    const isPreSwitchBar = Boolean(actState && epoch === actState.endBar - 1);
 
     let accompEvents: FractalEvent[] = [];
     // #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности до 65%; для Dark Trance — всегда держим ансамбль.
@@ -272,10 +497,15 @@ export class TranceBrain {
 
     let melodyEvents: FractalEvent[] = [];
     if (hints.melody) {
-      if (this.currentPreferredInstrument) {
+      if (isDarkTrance && actState) {
+          // В Dark Trance солистом управляет драматургический акт (без гитар, блюза и рока)
+          instrumentOverrides.melody = TRANCE_ACT_MELODY_PRESET[actState.act];
+      } else if (this.currentPreferredInstrument) {
           instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument, tension, 'melody', 'trance');
       }
-      melodyEvents = this.currentAxiom.length > 0 ? this.renderHeritageMelody(epoch, resChord, tension, ensembleAnchor, mosaicBar) : this.renderTranceLead(resChord, epoch, tension);
+      melodyEvents = this.currentAxiom.length > 0
+          ? this.renderHeritageMelody(epoch, resChord, tension, ensembleAnchor, mosaicBar)
+          : this.renderTranceLead(resChord, epoch, tension, actState?.act);
       events.push(...melodyEvents);
     }
 
@@ -285,16 +515,16 @@ export class TranceBrain {
     // Ударные для всех настроений trance (разная плотность и динамика)
     if (hints.drums) {
       if (isDarkTrance) {
-        events.push(...this.renderDarkTranceDrums(epoch, tension));
+        events.push(...this.renderDarkTranceDrums(epoch, tension, isPreSwitchBar));
       } else {
         events.push(...this.renderMoodTranceDrums(epoch, tension, isSoftMood, isBrightMood));
       }
     }
 
-    // Гитарные аккорды гармонии под мелодией для всех настроений
+    // Гармония: в Dark Trance — чистые электронные пэды (без guitarChords!), в остальных настроениях как раньше
     if (hints.harmony) {
       events.push(...this.renderDarkTranceHarmony(resChord, epoch, isSoftMood ? Math.min(tension, 0.45) : tension));
-      instrumentOverrides.harmony = 'guitarChords';
+      instrumentOverrides.harmony = (isDarkTrance && actState) ? actState.harmonyPreset : 'guitarChords';
     }
 
     // Пианист-украшение для всех настроений (если партия не пришла из Наследия)
@@ -310,10 +540,11 @@ export class TranceBrain {
     // Аккомпанемент для всех настроений (левая рука / пульсирующий пад)
     const hasAccomp = accompEvents.some(e => e.type === 'accompaniment');
     if (hints.accompaniment && (isDarkTrance || !hasAccomp)) {
-      if (isDarkTrance) {
-        instrumentOverrides.accompaniment = tension >= 0.65 ? 'foorgan' : 'fosynth';
+      if (isDarkTrance && actState) {
+        instrumentOverrides.accompaniment = actState.accompPreset;
       } else if (!instrumentOverrides.accompaniment) {
-        instrumentOverrides.accompaniment = isSoftMood ? 'synth_ambient_pad_lush' : (isBrightMood ? 'synth_pluck' : 'fosynth');
+        // Заменяем несуществующий synth_pluck на рабочий fosynth
+        instrumentOverrides.accompaniment = isSoftMood ? 'synth_ambient_pad_lush' : 'fosynth';
       }
       const leftHandEvents = generateLeftHandLayer({
         genre: 'trance',
@@ -333,13 +564,127 @@ export class TranceBrain {
 
     events.push(...this.renderAtmosphericEvents(epoch, tension, Boolean(hints.sfx)));
 
+    if (!isDarkTrance || !actState) {
+      return {
+        events,
+        tension,
+        trackName: this.currentTrackName,
+        newBpm,
+        instrumentOverrides,
+        activeAxioms: { ensemble: 'Shadow Trance' }
+      };
+    }
+
+    // Фиксируем чистые электронные тембры баса и клавиш в Dark Trance
+    instrumentOverrides.bass = actState.bassPreset;
+    instrumentOverrides.pianoAccompaniment = actState.pianoPreset;
+
+    // Вдох перед сменой солиста: подрезаем поздние хвосты мелодии на конце такта endBar - 1
+    const stagedEvents = isPreSwitchBar
+      ? events.filter(e => !(e.type === 'melody' && e.time > 3.25))
+      : events;
+
+    const isOrganSolo = this.isOrganTranceAct(actState.act);
+    const isCleanSolo = this.isCleanSingleNoteAct(actState.act);
+    const isGuitarSolo = this.isGuitarTranceAct(actState.act);
+    const isPadBed = actState.accompPreset.includes('pad');
+    const isOrganBed = actState.accompPreset.includes('organ');
+    const weightScale = TRANCE_ACT_WEIGHT_SCALE[actState.act];
+    const seenMelSlots = new Set<number>();
+    const shapedEvents: FractalEvent[] = [];
+
+    stagedEvents.forEach(e => {
+      if (!e.params) e.params = {};
+      e.params.tension = tension;
+
+      if (e.type === 'pianoAccompaniment') {
+        e.params.drive = 0.14;
+        if (isCleanSolo) e.weight = Math.min(e.weight || 0.5, 0.38);
+      } else if (e.type === 'accompaniment') {
+        e.note = this.constrainBedOctave(e.note);
+        if (isPadBed) {
+          // Тёплая тёмная электронная подложка под чистый орган/cs80 и приглушённый воздух под электрогитарой
+          const hasWarmDrive = actState.accompPreset.startsWith('sb_');
+          e.params.drive = hasWarmDrive
+            ? (isOrganSolo ? clamp(0.28 + tension * 0.10, 0.28, 0.38) : (isGuitarSolo ? clamp(0.16 + tension * 0.08, 0.16, 0.24) : clamp(0.20 + tension * 0.10, 0.20, 0.30)))
+            : clamp(0.08 + tension * 0.08, 0.08, 0.16);
+          e.params.filterCutoff = isOrganSolo ? 2100 : (isGuitarSolo ? 2250 : (hasWarmDrive ? 2050 : 2400));
+          e.weight = Math.min(e.weight || 0.68, isOrganSolo ? 0.66 : (isGuitarSolo ? 0.56 : 0.60));
+        } else if (isOrganBed) {
+          e.params.drive = clamp(0.14 + tension * 0.10, 0.14, 0.24);
+          e.params.filterCutoff = 2200;
+          e.weight = Math.min(e.weight || 0.62, 0.56);
+        } else {
+          // fosynth пульс под cs80 / cathedral_organ
+          e.params.drive = clamp(0.14 + tension * 0.08, 0.14, 0.22);
+          e.params.filterCutoff = 2600;
+          e.weight = Math.min(e.weight || 0.64, isCleanSolo ? 0.56 : 0.64);
+        }
+      } else if (e.type === 'melody') {
+        if (isCleanSolo) {
+          const slot = Math.round(e.time * 8);
+          if (seenMelSlots.has(slot)) return;
+          seenMelSlots.add(slot);
+        }
+        e.note = this.wrapTranceActNote(e.note, actState.act);
+        e.weight = clamp((e.weight || 0.85) * weightScale, 0.45, 1.08);
+        if (actState.act === 'cs80_voyage') {
+          e.duration = clamp(e.duration * 1.45, 0.5, 3.8);
+          e.phrasing = 'legato';
+          e.params.drive = 0;
+        } else if (actState.act === 'cave_pad_lead') {
+          e.duration = clamp(e.duration * 1.35, 0.5, 3.8);
+          e.phrasing = 'legato';
+          e.params.attack = 0.08;
+          e.params.drive = clamp(0.12 + tension * 0.08, 0.12, 0.20);
+          e.params.filterCutoff = Math.round(1900 + tension * 900);
+        } else if (isOrganSolo) {
+          e.technique = 'hit' as Technique;
+          e.duration = clamp(e.duration * 1.05, 0.28, 3.2);
+          e.params.drive = 0;
+        } else if (actState.act === 'shine_echo') {
+          e.duration = clamp(e.duration * 1.30, 0.45, 3.6);
+          e.phrasing = 'legato';
+          e.params.drive = 0.22;
+          e.params.filterCutoff = Math.round(3200 + tension * 1200);
+        } else if (actState.act === 'dark_guitar_lead') {
+          // Певучий рок-лид поверх электронной пульсации без тяжёлого fuzz-шума
+          e.duration = clamp(e.duration * 1.15, 0.32, 3.2);
+          e.phrasing = 'legato';
+          e.params.drive = clamp(0.50 + tension * 0.14, 0.50, 0.64);
+          e.params.filterCutoff = Math.round(3000 + tension * 800);
+        } else if (actState.act === 'acid_lead') {
+          e.params.attack = 0.005;
+          e.params.drive = clamp(0.42 + tension * 0.16, 0.42, 0.58);
+          e.params.filterCutoff = Math.round(3000 + tension * 1400);
+        } else {
+          // hypno_synth
+          e.params.drive = clamp(0.14 + tension * 0.08, 0.14, 0.22);
+          e.params.filterCutoff = Math.round(3400 + tension * 1200);
+        }
+      } else if (e.type === 'bass') {
+        e.params.drive = clamp(e.params.drive ?? 0.34, 0.26, 0.44);
+      } else if (e.type === 'harmony') {
+        // Держим электронную гармонию воздушной и неконфликтной
+        e.weight = Math.min(e.weight || 0.56, isCleanSolo ? 0.46 : 0.56);
+        e.params.drive = 0;
+      }
+      shapedEvents.push(e);
+    });
+
+    const actLabel = actState.act.toUpperCase();
     return {
-      events,
+      events: shapedEvents,
       tension,
       trackName: this.currentTrackName,
       newBpm,
       instrumentOverrides,
-      activeAxioms: { ensemble: isDarkTrance ? 'Dark Psy-Trance' : 'Shadow Trance' }
+      activeAxioms: {
+        melody: `${actLabel} [${TRANCE_ACT_MELODY_PRESET[actState.act]}]`,
+        ensemble: `Dark Psy-Trance [${actLabel}]`,
+        bass: actState.bassPreset,
+      },
+      narrative: `Dark Trance · Act: ${actLabel} over ${actState.accompPreset}${isPreSwitchBar ? ' → next' : ''} · ${this.currentTrackName}`,
     };
   }
 
@@ -371,27 +716,39 @@ export class TranceBrain {
     }));
   }
 
-  private renderTranceLead(chord: GhostChord, epoch: number, tension: number = 0.6): FractalEvent[] {
+  private renderTranceLead(chord: GhostChord, epoch: number, tension: number = 0.6, act?: TranceSoloistAct): FractalEvent[] {
     if (this.mood === 'dark') {
-      // Выразительная мрачная фригийская тема (8 тактов)
       const root = chord.rootNote + 12;
-      const motifs = [
+      const defaultMotifs = [
         [{ t: 0, iv: 0, d: 2.5 }, { t: 3, iv: 1, d: 2.0 }, { t: 6, iv: 3, d: 2.5 }, { t: 9, iv: 7, d: 2.5 }],
         [{ t: 0, iv: 8, d: 2.5 }, { t: 3, iv: 7, d: 2.0 }, { t: 6, iv: 3, d: 2.5 }, { t: 9, iv: 1, d: 2.5 }],
         [{ t: 0, iv: 0, d: 2.0 }, { t: 3, iv: 7, d: 2.0 }, { t: 6, iv: 10, d: 2.5 }, { t: 9, iv: 8, d: 2.5 }],
         [{ t: 0, iv: 7, d: 2.5 }, { t: 3, iv: 5, d: 2.0 }, { t: 6, iv: 3, d: 2.0 }, { t: 9, iv: 1, d: 2.8 }],
       ];
-      const phrase = motifs[epoch % motifs.length];
-      return phrase.map(n => ({
+      // Кинематографические долгие линии для cs80 / cave_pad_lead / органов и пульсирующие для acid / hypno
+      const soaringMotifs = [
+        [{ t: 0, iv: 0, d: 5.2 }, { t: 6, iv: 7, d: 5.2 }],
+        [{ t: 0, iv: 8, d: 4.5 }, { t: 6, iv: 3, d: 5.0 }],
+        [{ t: 0, iv: 7, d: 5.5 }, { t: 6, iv: 1, d: 4.8 }],
+      ];
+      const pulseMotifs = [
+        [{ t: 0, iv: 0, d: 1.4 }, { t: 1.5, iv: 7, d: 1.2 }, { t: 3, iv: 8, d: 1.4 }, { t: 4.5, iv: 7, d: 1.2 }, { t: 6, iv: 3, d: 1.4 }, { t: 7.5, iv: 1, d: 1.2 }, { t: 9, iv: 0, d: 2.2 }],
+        [{ t: 0, iv: 0, d: 1.2 }, { t: 1.5, iv: 1, d: 1.2 }, { t: 3, iv: 3, d: 1.2 }, { t: 4.5, iv: 7, d: 1.2 }, { t: 6, iv: 8, d: 1.4 }, { t: 9, iv: 10, d: 2.2 }],
+      ];
+      const bank = (act === 'cs80_voyage' || act === 'cave_pad_lead' || act === 'cathedral_organ' || act === 'glass_organ' || act === 'shine_echo')
+        ? soaringMotifs
+        : (act === 'hypno_synth' ? pulseMotifs : defaultMotifs);
+      const phrase = bank[epoch % bank.length];
+      return phrase.map((n, idx) => ({
         type: 'melody',
         note: this.wrapMelody(root + n.iv),
         time: n.t * TICK_TO_BEAT,
         duration: n.d * TICK_TO_BEAT,
-        weight: clamp(0.92 + tension * 0.08, 0.90, 1.0),
-        technique: 'pick' as Technique,
+        weight: clamp(0.90 + tension * 0.08, 0.88, 1.0),
+        technique: (act === 'cathedral_organ' || act === 'glass_organ' ? 'hit' : 'pick') as Technique,
         dynamics: 'ff' as Dynamics,
         phrasing: 'legato' as Phrasing,
-        pan: -0.08
+        pan: idx % 2 === 0 ? -0.10 : 0.10
       }));
     }
     const root = chord.rootNote + 12; const scale = [0, 3, 7, 10];
@@ -400,7 +757,7 @@ export class TranceBrain {
     }));
   }
 
-  private renderDarkTranceDrums(epoch: number, tension: number): FractalEvent[] {
+  private renderDarkTranceDrums(epoch: number, tension: number, isPreSwitchBar: boolean = false): FractalEvent[] {
     const events: FractalEvent[] = [];
 
     // 4x4 мощная бочка — фундамент транса
@@ -436,8 +793,17 @@ export class TranceBrain {
       });
     }
 
-    // Билдап-филл на каждом 4-м такте (не дублируем основной снейр на тике 9)
-    if (epoch % 4 === 3) {
+    // Билдап-филл на каждом 4-м такте; перед сменой акта — более плотный электронный снейр-ролл + лифт хэта
+    if (isPreSwitchBar) {
+      [9.75, 10.15, 10.5, 10.85, 11.15, 11.45, 11.75].forEach((t, i) => events.push({
+        type: 'drum_snare' as any, note: 38, time: t * TICK_TO_BEAT, duration: 0.07,
+        weight: clamp(0.46 + i * 0.08, 0.45, 0.98), technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing
+      }));
+      events.push({
+        type: 'drum_open_hh_top2' as any, note: 46, time: 10.5 * TICK_TO_BEAT, duration: 0.45,
+        weight: 0.72, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'legato' as Phrasing
+      });
+    } else if (epoch % 4 === 3) {
       [10, 10.5, 11, 11.5].forEach((t, i) => events.push({
         type: 'drum_snare' as any, note: 38, time: t * TICK_TO_BEAT, duration: 0.08,
         weight: 0.68 + i * 0.1, technique: 'hit' as Technique, dynamics: 'f' as Dynamics, phrasing: 'staccato' as Phrasing

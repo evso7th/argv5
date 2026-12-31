@@ -2,16 +2,13 @@ import type { FractalEvent, InstrumentType } from "@/types/fractal";
 import { vault } from './audio-cache';
 
 /**
- * @fileOverview Drum Machine V8.0 — "Anti-Machine-Gun Kick Guard & Core Kit Sync".
- * #ЗАЧЕМ: Защита от частого пулемётного стука бочкой (дубликаты ударов/сбои темпа/повреждённые
- *         аксиомы) и нехватки сэмплов в минимальной загрузке BLUES_KIT_CORE.
+ * @fileOverview Drum Machine V8.1 — "Anti-Machine-Gun Kick Guard, Core Kit Sync & Dispose".
+ * #ЗАЧЕМ: Защита от частого пулемётного стука бочкой, нехватки сэмплов в минимальной загрузке
+ *         и освобождение узла `preamp` при размонтировании аудиодвижка.
  * #ЧТО:
- *   - Добавлены `25678__walter_odington__avalanche-hat` и `drum_deep_tech_kick` в `BLUES_KIT_CORE`.
- *   - Фолбэк для неизвестного kick изменён с громкого `drum_foundry_quality` на мягкий `kick_soft`
- *     (если загружен).
- *   - В `schedule()` добавлена защита темпа (`20..300 BPM`), дедупликация ударов бочки ближе
- *     `0.10s` и лимит `<= 8` бочек на такт.
- * #ЭФФЕКТ: Невозможен пулемётный наложенный стук бочкой, а в foundry не пропадают хэты и кики.
+ *   - Сохранены все улучшения V8.0 (BLUES_KIT_CORE, мягкий фолбэк kick_soft, дедупликация бочки).
+ *   - Добавлен метод `dispose()`, останавливающий активные источники и отключающий `this.preamp`.
+ * #ЭФФЕКТ: Чистая утилизация ресурсов ударных без утечек за долгие сессии.
  *          Квота голосов (`64` ПК / `32` мобильные) и общий кэш буферов сохранены.
  */
 
@@ -379,11 +376,11 @@ export class DrumMachine {
             } else if (sampleName.includes('cymbal_bell') || sampleName.includes('cowbell')) {
                 velocity *= isFill ? 0.65 : 0.50;
             } else if (sampleName.includes('open_hh')) {
-                velocity *= 0.34;
+                velocity *= event.params?.isHeavyRock ? 0.50 : 0.34;
             } else if (sampleName.includes('hat') || sampleName.includes('hh') || sampleName.includes('fastlinger')) {
-                velocity *= 0.38;
+                velocity *= event.params?.isHeavyRock ? 0.46 : 0.38;
             } else if (sampleName.includes('ride') || sampleName.includes('crash')) {
-                velocity *= isFill ? 1.2 : 1.0;
+                velocity *= isFill ? 1.15 : (event.params?.isHeavyRock ? 1.0 : 1.0);
             }
             velocity = Math.min(velocity, 1.5);
             
@@ -396,5 +393,10 @@ export class DrumMachine {
         if (this.sampler) {
             this.sampler.stopAll();
         }
+    }
+
+    public dispose() {
+        this.stop();
+        try { this.preamp.disconnect(); } catch (e) {}
     }
 }

@@ -1,5 +1,5 @@
 /**
- * @fileOverview Единый декларативный пульт громкости AuraGroove (V7.0).
+ * @fileOverview Единый декларативный пульт громкости AuraGroove (V7.3 — чистый микс Cyber Blues (без конфликта овердрайвов) + configVersion 10).
  *
  * КАК ПОЛЬЗОВАТЬСЯ (всё в одном файле, изменения сразу влияют на звук):
  *   1. `master`          — общая громкость всего приложения.
@@ -35,7 +35,7 @@ export type GenreTrim = Partial<Record<MixerChannel, number>>;
 
 export const MIXER_SETTINGS = {
   /** Увеличьте на +1, если хотите сбросить старую калибровку в localStorage. */
-  configVersion: 8,
+  configVersion: 10,
 
   /** 1. Глобальная мастер-громкость. */
   master: 0.75,
@@ -112,12 +112,14 @@ export const MIXER_SETTINGS = {
       pianoAccompaniment: 1.0,
     },
     cyber_blues: {
-      melody: 0.75,
-      accompaniment: 1.28, // +50% от прежних 0.85
-      harmony: 0.90,
-      drums: 0.50,         // в 2 раза тише
-      sfx: 0.50,           // в 2 раза тише
-      sparkles: 0.50,      // в 2 раза тише
+      melody: 2.25,             // компенсирует тихий преамп melodySynth (0.20*0.42): фузз-лид выходит на передний план
+      accompaniment: 1.50,      // компенсирует тихий преамп accompaniment (0.22*0.38): стена рифф-гитар и B3
+      bass: 1.05,               // мощный Geezer muff-бас
+      harmony: 0.36,            // телекастер-аккорды — только поддержка, не перекрывают рифф
+      pianoAccompaniment: 0.28, // лёгкая грязь sb_ep_rhodes_warm вместо громкого чистого пиано
+      drums: 1.22,              // тяжёлый стомп ударных Bonham/Ward
+      sfx: 0.14,                // минимум эмбиент-шума
+      sparkles: 0.06,           // минимум колокольчиков/блеска
     },
     trance: {
       melody: 0.85,

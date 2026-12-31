@@ -1,6 +1,11 @@
 
 /**
- * @fileOverview Music Control Hook V41.1 — "Golden Standard Debug".
+ * @fileOverview AuraGroove Hook — при лайке трека (`handleSaveMasterpiece`) дополнительно вызывает
+ * `registerMasterpiece()`, чтобы новый шедевр сразу попал в кэш IndexedDB и воркер для эволюции SuiteDNA.
+ * #ЗАЧЕМ: Замкнуть живую обратную связь «лайк -> следующие треки» без перезагрузки.
+ * #ЭФФЕКТ: Сохранённый лайк учитывается в генерации сразу (и онлайн, и офлайн).
+ *
+ * Original @fileOverview: Music Control Hook V41.1 — "Golden Standard Debug".
  * #ЗАЧЕМ: Исправление ReferenceError в saveMixerPreset.
  */
 'use client';
@@ -147,7 +152,7 @@ export const useAuraGroove = (): AuraGrooveProps => {
   const router = useRouter();
   const { 
     isInitialized, isInitializing, isPlaying, isRecording, isBroadcastActive, availableCompositions, initialize, 
-    setIsPlaying, updateSettings, refreshCloudAxioms, syncDna: engineSyncDna, setVolume, setInstrument, stopAllSounds,
+    setIsPlaying, updateSettings, refreshCloudAxioms, syncDna: engineSyncDna, registerMasterpiece, setVolume, setInstrument, stopAllSounds,
     setTextureSettings: setEngineTextureSettings, toggleBroadcast, startRecording, stopRecording, triggerVinyl,
     setEQGain, setCalibrationGain, calibrationGains, voiceLimit, setVoiceLimit, currentBar, totalBars, currentTrackName,
     tension, resetWorker
@@ -910,7 +915,9 @@ export const useAuraGroove = (): AuraGrooveProps => {
     handleToggleBroadcast: () => toggleBroadcast(),
     handleSaveMasterpiece: () => { 
         if (isInitialized) { 
-            saveMasterpiece(db, { seed: currentSeed, mood, genre, density, bpm, instrumentSettings }); 
+            const mpPayload = { seed: currentSeed, mood, genre, density, bpm, instrumentSettings };
+            saveMasterpiece(db, mpPayload);
+            registerMasterpiece({ ...mpPayload, origin: 'User_Like', id: `local-${currentSeed}` });
         } 
     },
     handleToggleLayer,

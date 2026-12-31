@@ -1,6 +1,17 @@
 /**
- * @fileOverview Instrument Factory V34.2 — "Implementation Bridge".
- * #ЗАЧЕМ: ПЛАН №17.25. Позволяет динамически подменять фабрику для мобильных устройств.
+ * @fileOverview Instrument Factory V34.4 (opt-in drive.preGain + high-gain guitar sustain) — "Long-Session Leak Guard & Smooth 5s Melody Release".
+ * #ЧТО:
+ *   - Добавлен жёсткий лимит на `fadingVoices` (`MAX_FADING_VOICES = 64` ПК / `24` мобильные) и
+ *     синхронная очистка просроченных затухающих голосов в `enforceVoiceLimit()`.
+ *   - В `buildMultiInstrument` (`applyTone`, `setVolume`, `setPan`, `setHpf`) добавлены
+ *     `cancelScheduledValues(now)` и дедупликация неизменных значений, чтобы не раздувать
+ *     C++ очередь событий `AudioParamTimeline` за 40+ минут работы.
+ *   - Для `isMelody` на ПК увеличен плавный релиз до `5.0с` (`MELODY_RELEASE_DESKTOP_MAX = 5.0`,
+ *     экспоненциальный спад `tau = release / 5` до `-43.5 дБ` к моменту `osc.stop()`).
+ *     Лимиты голосов (`256` ПК / `64` мобильные) и мобильные квоты сохранены.
+ * #ЗАЧЕМ: Устранить накопление мусора в памяти/аудио-потоке за длинные сессии и убрать
+ *         резкие обрывы релизов мелодии.
+ * #ЭФФЕКТ: Стабильная память при 40+ минутах воспроизведения и бархатные хвосты мелодии.
  */
 
 import { dbToGain } from './guitar-loudness';
@@ -65,6 +76,11 @@ const VALID_OSC_TYPES = ['sine', 'square', 'sawtooth', 'triangle'];
 const ENABLE_RELEASE_CAP = true;
 const RELEASE_CAP_DESKTOP: Record<string, number> = { guitar: 2.5, organ: 1.0, synth: 3.5, bass: 1.2 };
 const RELEASE_CAP_MOBILE:  Record<string, number> = { guitar: 1.5, organ: 0.6, synth: 2.0, bass: 0.8 };
+const MELODY_RELEASE_DESKTOP_MAX = 5.0;
+const MELODY_RELEASE_DESKTOP_MIN = 2.4;
+const MELODY_RELEASE_MOBILE_MAX = 2.2;
+const MELODY_RELEASE_MOBILE_MIN = 1.2;
+const MAX_FADING_VOICES = isMobileDevice ? 24 : 64;
 
 const STEAL_PRIORITY: Record<string, number> = {
   'sparkle': 0,
@@ -228,6 +244,11 @@ export const deepCleanup = (voiceRecord: VoiceRecord, immediate = false) => {
     }
   }
   voiceRecord.hardStopTime = stopAt + 0.01;
+  while (fadingVoices.size >= MAX_FADING_VOICES) {
+    const oldestFading = fadingVoices.values().next().value;
+    if (!oldestFading) break;
+    hardKill(oldestFading);
+  }
   fadingVoices.add(voiceRecord);
 };
 
@@ -251,10 +272,16 @@ export const collectExpiredVoices = (audioCtxTime: number) => {
 };
 
 export const enforceVoiceLimit = (ctx: AudioContext) => {
+  const now = ctx.currentTime;
+  if (fadingVoices.size > 0) {
+    const expiredFading: VoiceRecord[] = [];
+    for (const fv of fadingVoices) {
+      if (!fv.hardStopTime || fv.hardStopTime <= now) expiredFading.push(fv);
+    }
+    for (let i = 0; i < expiredFading.length; i++) hardKill(expiredFading[i]);
+  }
   const currentCount = globalActiveVoices.size;
   if (currentCount <= globalVoiceLimit) return;
-
-  const now = ctx.currentTime;
   const killable: VoiceRecord[] = [];
   
   for (const v of globalActiveVoices) {
@@ -339,14 +366,17 @@ const createIndependentVoice = (
   const h = p.humanize ?? {};
   const randomDetune = (rand() * 2 - 1) * (h.pitchCents ?? 0) + (eventParams?.detune ?? 0);
 
+  const isLowCapacity = globalVoiceLimit <= 64;
   let activeDur = duration;
   let releaseTime = adsr.r;
-  let releaseTau = Math.max(releaseTime / 3, 0.02);
-  
-  if (isMelody) { 
-      activeDur = Math.min(duration, 3.0); 
-      releaseTime = 1.2; 
-      releaseTau = 0.4; 
+
+  if (isMelody) {
+    activeDur = Math.min(duration, isLowCapacity ? 2.6 : 4.0);
+    if (isLowCapacity) {
+      releaseTime = clamp(Math.max(adsr.r, MELODY_RELEASE_MOBILE_MIN), MELODY_RELEASE_MOBILE_MIN, MELODY_RELEASE_MOBILE_MAX);
+    } else {
+      releaseTime = clamp(Math.max(adsr.r, MELODY_RELEASE_DESKTOP_MIN), MELODY_RELEASE_DESKTOP_MIN, MELODY_RELEASE_DESKTOP_MAX);
+    }
   }
 
   const rawAttack = (type === 'guitar' && adsr.a <= 0.025) ? Math.min(adsr.a, 0.006) : adsr.a;
@@ -355,11 +385,15 @@ const createIndependentVoice = (
   const noteOffTime = now + Math.max(activeDur, attackTime + 0.002);
   const releaseStart = Math.max(noteOffTime, now + attackTime + 0.002);
 
-  const isLowCapacity = globalVoiceLimit <= 64;
   const capTable = isLowCapacity ? RELEASE_CAP_MOBILE : RELEASE_CAP_DESKTOP;
-  const cappedRelease = ENABLE_RELEASE_CAP ? Math.min(releaseTime, capTable[type] ?? 4.0) : releaseTime;
-  releaseTau = Math.max(cappedRelease / 3, 0.02);
-  const expirationTime = releaseStart + releaseTau * 5 + 0.08;
+  const effectiveCap = isMelody
+    ? (isLowCapacity ? MELODY_RELEASE_MOBILE_MAX : MELODY_RELEASE_DESKTOP_MAX)
+    : (capTable[type] ?? 4.0);
+  const cappedRelease = ENABLE_RELEASE_CAP ? Math.min(releaseTime, effectiveCap) : releaseTime;
+  const releaseTau = Math.max(isMelody ? (cappedRelease / 5.0) : (cappedRelease / 3.0), 0.025);
+  const expirationTime = isMelody
+    ? releaseStart + cappedRelease + 0.25
+    : releaseStart + releaseTau * 5 + 0.08;
 
   const level = clamp(velocity * 0.25, 0, 1.0);
 
@@ -432,6 +466,15 @@ const createIndependentVoice = (
   }
 
   if (driveAmount > 0.01) {
+    const preGainVal = isFinite(p.drive?.preGain) ? clamp(p.drive.preGain, 1.0, 6.0) : 1.0;
+    if (preGainVal > 1.01) {
+      const pre = ctx.createGain();
+      pre.gain.value = preGainVal;
+      chainHead.connect(pre);
+      chainHead = pre;
+      if (!preDriveTarget) preDriveTarget = pre;
+      nodes.push(pre);
+    }
     const shaper = ctx.createWaveShaper();
     shaper.curve = getDriveCurve(p.drive?.type || 'soft', driveAmount);
     shaper.oversample = 'none';
@@ -439,6 +482,14 @@ const createIndependentVoice = (
     chainHead = shaper;
     if (!preDriveTarget) preDriveTarget = shaper;
     nodes.push(shaper);
+    if (preGainVal > 1.01) {
+      // Компенсируем рост RMS от жёсткого клиппинга, сохраняя плотный фузз/овердрайв без перегруза шины.
+      const postTrim = ctx.createGain();
+      postTrim.gain.value = clamp(1.0 / Math.sqrt(preGainVal), 0.42, 0.85);
+      chainHead.connect(postTrim);
+      chainHead = postTrim;
+      nodes.push(postTrim);
+    }
   }
 
   const filter = ctx.createBiquadFilter();
@@ -455,7 +506,10 @@ const createIndependentVoice = (
   if (type === 'guitar') {
       // Guitar filter envelope: bright pick strike decays quickly into warm body resonance
       const brightness = clamp(isFinite(p.pluckBrightness) ? p.pluckBrightness : 0.65, 0.2, 1.0);
-      const sustainCutoff = clamp(finalCutoff * (0.48 + brightness * 0.22), 900, 4200);
+      const isHighGain = isFinite(p.drive?.preGain) && p.drive.preGain > 1.5;
+      const sustainCutoff = isHighGain
+        ? clamp(Math.max(finalCutoff * (0.78 + brightness * 0.18), 2200), 2200, 5200)
+        : clamp(finalCutoff * (0.48 + brightness * 0.22), 900, 4200);
       const maxPeak = p.drive?.cabCap ? Math.min(p.drive.cabCap * 1.35, 9500) : 9500;
       const peakCutoff = clamp(Math.max(finalCutoff * (1.25 + brightness * 0.65), sustainCutoff * 1.9), sustainCutoff + 100, maxPeak);
       const envDecay = 0.055 + brightness * 0.065;
@@ -583,27 +637,38 @@ export async function buildMultiInstrument(ctx: AudioContext, config: { type?: s
   if (cabPresence) { cabPresence.type = 'peaking'; cabPresence.frequency.value = 2650; cabPresence.Q.value = 1.2; }
   if (cabRollOff) { cabRollOff.type = 'lowpass'; cabRollOff.Q.value = 0.85; }
 
+  let lastPan = 0;
+  let lastHpf = Number.NaN;
+  let lastVolume = instrumentGain.gain.value;
+
+  const setParamSmooth = (param: AudioParam, value: number, tc: number, now: number) => {
+    param.cancelScheduledValues(now);
+    param.setTargetAtTime(value, now, tc);
+  };
+
   const applyTone = (p: any) => {
     if (destroyed) return;
     const now = ctx.currentTime;
     const mudFreq = isFinite(p?.mud?.freq) ? p.mud.freq : (type === 'bass' ? 220 : (type === 'guitar' ? 380 : 280));
     const mudGain = isFinite(p?.mud?.gainDb) ? p.mud.gainDb : (type === 'bass' ? -2.5 : (type === 'guitar' ? -3.5 : -4.5));
     const mudQ = isFinite(p?.mud?.q) ? p.mud.q : 1.0;
-    mudCut.frequency.setTargetAtTime(mudFreq, now, 0.03);
-    mudCut.gain.setTargetAtTime(mudGain, now, 0.03);
-    mudCut.Q.setTargetAtTime(mudQ, now, 0.03);
-    hpf.frequency.setTargetAtTime(p?.hpf ?? HPF_BY_TYPE[type] ?? 80, now, 0.03);
+    const hpfFreq = p?.hpf ?? HPF_BY_TYPE[type] ?? 80;
+    setParamSmooth(mudCut.frequency, mudFreq, 0.03, now);
+    setParamSmooth(mudCut.gain, mudGain, 0.03, now);
+    setParamSmooth(mudCut.Q, mudQ, 0.03, now);
+    setParamSmooth(hpf.frequency, hpfFreq, 0.03, now);
+    lastHpf = hpfFreq;
 
     if (cabBody) {
-      cabBody.gain.setTargetAtTime(isFinite(p?.cab?.bodyDb) ? clamp(p.cab.bodyDb, -6, 6) : 2.5, now, 0.03);
+      setParamSmooth(cabBody.gain, isFinite(p?.cab?.bodyDb) ? clamp(p.cab.bodyDb, -6, 6) : 2.5, 0.03, now);
     }
     if (cabPresence) {
       const bright = isFinite(p?.pluckBrightness) ? clamp(p.pluckBrightness, 0.2, 1.0) : 0.65;
-      cabPresence.gain.setTargetAtTime(1.5 + bright * 2.5, now, 0.03);
+      setParamSmooth(cabPresence.gain, 1.5 + bright * 2.5, 0.03, now);
     }
     if (cabRollOff) {
       const rollFreq = clamp(p?.drive?.cabCap ?? p?.post?.lpf ?? 4200, 1800, 7500);
-      cabRollOff.frequency.setTargetAtTime(rollFreq, now, 0.03);
+      setParamSmooth(cabRollOff.frequency, rollFreq, 0.03, now);
     }
   };
 
@@ -642,10 +707,10 @@ export async function buildMultiInstrument(ctx: AudioContext, config: { type?: s
         { rand: mulberry32(noteSeed) });
     },
     allNotesOff: () => killOwn(false),
-    setPreset: (p) => { if (destroyed) return; currentPreset = { ...p }; instrumentGain.gain.setTargetAtTime(p.volume ?? 0.5, ctx.currentTime, 0.05); applyTone(p); },
-    setVolume: (v) => { if (destroyed) return; instrumentGain.gain.setTargetAtTime(clamp(v, 0, 1.5), ctx.currentTime, 0.02); },
-    setPan: (panVal) => { if (destroyed || !isFinite(panVal)) return; panner.pan.setTargetAtTime(clamp(panVal, -1, 1), ctx.currentTime, 0.01); },
-    setHpf: (freq) => { if (destroyed || !isFinite(freq)) return; hpf.frequency.setTargetAtTime(clamp(freq, 25, 2000), ctx.currentTime, 0.015); },
+    setPreset: (p) => { if (destroyed) return; currentPreset = { ...p }; const v = p.volume ?? 0.5; const now = ctx.currentTime; if (Math.abs(v - lastVolume) > 1e-4) { lastVolume = v; setParamSmooth(instrumentGain.gain, v, 0.05, now); } applyTone(p); },
+    setVolume: (v) => { if (destroyed || !isFinite(v)) return; const clamped = clamp(v, 0, 1.5); if (Math.abs(clamped - lastVolume) <= 1e-4) return; lastVolume = clamped; setParamSmooth(instrumentGain.gain, clamped, 0.02, ctx.currentTime); },
+    setPan: (panVal) => { if (destroyed || !isFinite(panVal)) return; const clamped = clamp(panVal, -1, 1); if (Math.abs(clamped - lastPan) <= 0.005) return; lastPan = clamped; setParamSmooth(panner.pan, clamped, 0.01, ctx.currentTime); },
+    setHpf: (freq) => { if (destroyed || !isFinite(freq)) return; const clamped = clamp(freq, 25, 2000); if (isFinite(lastHpf) && Math.abs(clamped - lastHpf) <= 0.5) return; lastHpf = clamped; setParamSmooth(hpf.frequency, clamped, 0.015, ctx.currentTime); },
     dispose: () => { 
         destroyed = true; 
         killOwn(true); 

@@ -5,7 +5,8 @@
  *     с `Math.random()` на детерминированный PRNG по `seed`.
  *   - В `GeneticMemoryDecorator.fillGaps()` передаются `useHeritage`, `mood`, `activeAnchorId`, `strictIsolation`.
  *   - Поверх `evolve()` подключён изолированный слой `HeritageGeneticsEngine` (мгновенный откат через `geneticsFlags.enabled = false`).
- *   - Добавлены команды `update_masterpieces` и `update_genetics_flags`.
+ *   - Добавлены команды `update_masterpieces` и `update_genetics_flags`; в `SCORE_READY` проброшены
+ *     `evolvedFromMasterpieceId` и `geneticStrategy` для прозрачной диагностики эволюции.
  * #ЗАЧЕМ: Чистое Наследие, воспроизводимость по `seed`, настоящие музыкальные кроссоверы/мутации
  *         и мгновенный откат без вмешательства в код 7 жанровых «мозгов».
  * #ЭФФЕКТ: Ноль чужих жанров/игнорируемых треков, эволюция тем и лайков под флагом безопасности.
@@ -441,7 +442,9 @@ const Scheduler = {
                     beautyScore: geneticResult.meta.applied ? geneticResult.meta.score : payload.beautyScore,
                     trackName: payload.trackName || 'Generative',
                     sectionName: payload.sectionName || 'Sequence',
-                    tension: payload.tension
+                    tension: payload.tension,
+                    evolvedFromMasterpieceId: (fractalMusicEngine.suiteDNA as any)?.evolvedFromMasterpieceId,
+                    geneticStrategy: geneticResult.meta.strategy
                 }
             });
 

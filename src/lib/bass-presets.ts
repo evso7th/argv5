@@ -4,6 +4,7 @@
  * @updated 2026-12-04
  * 
  * #ЗАЧЕМ: Полная реформа басовых пресетов (ПЛАН №3600):
+ * - Добавлен пресет bass_sabbath_fuzz для тяжёлого рок-блюза Cyber Blues (Black Sabbath / Outlaw).
  * - Ликвидация НЧ-гула и резонансного бубнежа: сбалансированы синусоидальные фундаментали, вырезан стоячий гул на 200–350 Гц (mid EQ cut), установлен защитный суб-фильтр HPF (30–35 Гц).
  * - Отключение перкуссионных кликов и грязи: stringNoise / attackTransient убраны или снайперски снижены до "на грани слышимости" (0.01..0.02).
  * - Деликатный слэп (bass_slap): яркий, но без резких щелчков и перегруза, с микро-атакой (0.02) и убранной грязевой составляющей.
@@ -55,6 +56,7 @@ export interface BassPreset {
     on?: boolean;
     type?: 'tube' | 'soft' | 'muff' | 'plexi';
     amount: number;
+    preGain?: number;
     tone?: number;
   };
   comp?: {
@@ -115,6 +117,7 @@ export const BASS_PRESET_INFO: Record<string, { description: string; color: stri
   bass_808: { description: 'Clean 808 sub-bass with smooth pitch decay.', color: '#DC143C' },
   bass_deep_house: { description: 'Velvety and groovy deep house bass.', color: '#9932CC' },
   bass_rock_pick: { description: 'Punchy rock bass with subtle pick feel.', color: '#B22222' },
+  bass_sabbath_fuzz: { description: 'Heavy Black Sabbath / Cyber Outlaw muff-fuzz bass with tight sub and carved low-mids.', color: '#7F1D1D' },
   bass_slap: { description: 'Funk slap bass with subtle, controlled click.', color: '#FF4500' },
   bass_cs80: { description: 'Legendary CS80 pitched down for deep synth sub.', color: '#00ced1' },
   classicBass: { description: 'Classic rock bass sound.', color: '#8B4513' },
@@ -304,6 +307,25 @@ export const BASS_PRESETS: Record<string, BassPreset> = {
         eq: { lowShelf: { freq: 85, gain: 2 }, mid: { freq: 300, q: 1.1, gain: -4.0 }, highShelf: { freq: 3500, gain: -4 } },
         stringNoise: { on: true, type: 'pick', amount: 0.02 }, // чуточку, на грани слышимости
         reverbMix: 0.05
+    },
+
+    bass_sabbath_fuzz: {
+        type: 'bass',
+        name: 'Sabbath Muff Bass',
+        volume: 0.64,
+        osc: [
+            { type: 'sawtooth', octave: 0, detune: 0, gain: 0.52 },
+            { type: 'triangle', octave: 0, detune: -3, gain: 0.25 }
+        ],
+        sub: { on: true, type: 'sine', octave: -1, gain: 0.58 },
+        adsr: { a: 0.008, d: 0.30, s: 0.68, r: 0.24 },
+        filter: { type: 'lowpass', cutoff: 1250, q: 0.65, keyTrack: 0.18 },
+        filterEnv: { on: true, attack: 0.006, decay: 0.18, sustain: 0.36, release: 0.16, depth: 320, velocity: 0.32 },
+        drive: { on: true, type: 'soft', amount: 0.35, preGain: 1.35, tone: 1300 },
+        comp: { threshold: -17, ratio: 3.0, attack: 0.008, release: 0.16, makeup: 2.2 },
+        eq: { lowShelf: { freq: 68, gain: 2.0 }, mid: { freq: 240, q: 1.4, gain: -5.5 }, highShelf: { freq: 2600, gain: -6.0 } },
+        stringNoise: { on: true, type: 'pick', amount: 0.03 },
+        reverbMix: 0.04
     },
 
     bass_slap: {
