@@ -1,11 +1,19 @@
 /**
- * @fileOverview Ambient / Psychedelic Prog-Ambient Style Profiles V1.1
- * #ЧТО: Профили психоделического прог-эмбиента с игрой «одним пальцем» в обеих руках аккомпанемента
- *       и более плавным затуханием мелодической линии.
- * #ЗАЧЕМ: Пэды со сверхдлинным сустейном/релизом при наслоении 3–4 аккордов перегружали движок.
- * #ЭФФЕКТ: В каждом такте `accompaniment` звучит 1 чистый поющий тон пэда (корень/квинта/терция по кругу),
- *          арпеджио и пробежки `pianoAccompaniment` помечены `isOneFinger: true, hand: 'right'`,
- *          а релиз мелодии поднят до `2.8s` без жёсткого обрыва.
+ * @fileOverview Ambient / Slow Fusion Style Profiles V2.0 — "Wright Organ-Pad Canvas (Shine On / Echoes / Us & Them)".
+ * #ЧТО:
+ *   - Во всех 5 профилях Slow Fusion добавлены ротируемые палитры `padPalette` и `upperPadPalette`
+ *     (`synth_ambient_pad_lush`, `organ_soft_jazz`, `organ`, `synth`, `ep_rhodes`) для живого
+ *     чередования органа и тёплого пэда в стиле Ричарда Райта каждые 8 тактов.
+ *   - `renderAmbientPadChords()` переработан в дышащую 4-тактовую органно-пэдовую фактуру
+ *     (корень + квинта + запаздывающая цветная ступень `3`/`7`/`9`/`sus4`, строго 2–3 голоса за такт
+ *     с `isAmbientPad: true`, `hand: 'left'` и контролируемым хвостом без наслоений).
+ *   - `renderAmbientArpeggio()` поддерживает как мягкие 2-голосные органно-пэдовые подголоски
+ *     в противофазе к основному пэду, так и редкие капли Rhodes в духе *Echoes*.
+ *   - Все генераторы мелодии (`renderAmbientFallbackMelody`, `renderAmbientMiniSolo`, `adaptMasterpieceCameo`)
+ *     сохранены без изменений.
+ * #ЗАЧЕМ: Пользователь попросил больше дышащих органно-пэдовых структур в аккомпанементе Slow Fusion
+ *         с ориентиром на *Shine On You Crazy Diamond*, *Echoes* и *Us and Them*, сохранив мелодику.
+ * #ЭФФЕКТ: Широкое, дышащее, многослойное органно-пэдовое полотно без перегруза голосами и потери мелодии.
  */
 
 import type { FractalEvent, GhostChord, Mood } from '@/types/music';
@@ -27,8 +35,10 @@ export interface AmbientStyleProfile {
   accompKeepProb: number;
   accompBarChance: number;
   padTimbre: string;
+  padPalette: string[];
   padWeight: number;
   arpTimbre: string;
+  upperPadPalette: string[];
   arpChance: number;
   arpDensity: number;
   melodyDefaultTimbre: string;
@@ -75,10 +85,12 @@ const AMBIENT_PROFILES: Record<AmbientStyleId, AmbientStyleProfile> = {
     accompKeepProb: 0.85,
     accompBarChance: 0.96,
     padTimbre: 'synth_ambient_pad_lush',
-    padWeight: 0.56,
+    padPalette: ['synth_ambient_pad_lush', 'organ_soft_jazz', 'organ', 'synth_ambient_pad_lush'],
+    padWeight: 0.44,
     arpTimbre: 'ep_rhodes',
-    arpChance: 0.64,
-    arpDensity: 0.44,
+    upperPadPalette: ['organ_soft_jazz', 'synth_ambient_pad_lush', 'ep_rhodes', 'organ'],
+    arpChance: 0.88,
+    arpDensity: 0.46,
     melodyDefaultTimbre: 'guitar_shineOn',
     melodyPeakTimbre: 'guitar_shineOn',
     melodyAttack: 0.035,
@@ -102,9 +114,11 @@ const AMBIENT_PROFILES: Record<AmbientStyleId, AmbientStyleProfile> = {
     accompKeepProb: 0.88,
     accompBarChance: 0.96,
     padTimbre: 'synth_ambient_pad_lush',
-    padWeight: 0.48,
+    padPalette: ['synth_ambient_pad_lush', 'organ_soft_jazz', 'synth', 'organ'],
+    padWeight: 0.42,
     arpTimbre: 'ep_rhodes',
-    arpChance: 0.72,
+    upperPadPalette: ['organ_soft_jazz', 'synth_ambient_pad_lush', 'organ', 'ep_rhodes'],
+    arpChance: 0.88,
     arpDensity: 0.56,
     melodyDefaultTimbre: 'guitar_shineOn',
     melodyPeakTimbre: 'organ_soft_jazz',
@@ -127,11 +141,13 @@ const AMBIENT_PROFILES: Record<AmbientStyleId, AmbientStyleProfile> = {
     melodyCeiling: 82, // Bb5 — глубокая кинематографичная певучесть
     melodyFloor: 57,
     accompKeepProb: 0.82,
-    accompBarChance: 0.94,
-    padTimbre: 'synth_ambient_pad_lush',
-    padWeight: 0.50,
+    accompBarChance: 0.95,
+    padTimbre: 'organ_soft_jazz',
+    padPalette: ['organ_soft_jazz', 'synth_ambient_pad_lush', 'organ', 'synth_ambient_pad_lush'],
+    padWeight: 0.44,
     arpTimbre: 'ep_rhodes',
-    arpChance: 0.66,
+    upperPadPalette: ['synth_ambient_pad_lush', 'ep_rhodes', 'synth_ambient_pad_lush', 'organ_soft_jazz'],
+    arpChance: 0.90,
     arpDensity: 0.48,
     melodyDefaultTimbre: 'guitar_shineOn',
     melodyPeakTimbre: 'guitar_muffLead',
@@ -155,10 +171,12 @@ const AMBIENT_PROFILES: Record<AmbientStyleId, AmbientStyleProfile> = {
     melodyFloor: 60,
     accompKeepProb: 0.88,
     accompBarChance: 0.96,
-    padTimbre: 'organ_soft_jazz',
-    padWeight: 0.46,
+    padTimbre: 'organ',
+    padPalette: ['organ', 'synth', 'organ_soft_jazz', 'synth_ambient_pad_lush'],
+    padWeight: 0.40,
     arpTimbre: 'ep_rhodes',
-    arpChance: 0.76,
+    upperPadPalette: ['synth_ambient_pad_lush', 'organ_soft_jazz', 'ep_rhodes', 'organ'],
+    arpChance: 0.90,
     arpDensity: 0.62,
     melodyDefaultTimbre: 'guitar_shineOn',
     melodyPeakTimbre: 'guitar_shineOn',
@@ -180,13 +198,15 @@ const AMBIENT_PROFILES: Record<AmbientStyleId, AmbientStyleProfile> = {
     label: 'Cosmic Monolith',
     melodyCeiling: 81, // A5 — мрачный поющий сустейн без визга
     melodyFloor: 55,
-    accompKeepProb: 0.78,
-    accompBarChance: 0.92,
+    accompKeepProb: 0.80,
+    accompBarChance: 0.94,
     padTimbre: 'synth_ambient_pad_lush',
-    padWeight: 0.52,
+    padPalette: ['synth_ambient_pad_lush', 'organ', 'synth_ambient_pad_lush', 'organ_soft_jazz'],
+    padWeight: 0.44,
     arpTimbre: 'ep_rhodes',
-    arpChance: 0.50,
-    arpDensity: 0.42,
+    upperPadPalette: ['organ_soft_jazz', 'synth_ambient_pad_lush', 'organ', 'synth_ambient_pad_lush'],
+    arpChance: 0.86,
+    arpDensity: 0.44,
     melodyDefaultTimbre: 'guitar_muffLead',
     melodyPeakTimbre: 'guitar_shineOn',
     melodyAttack: 0.025,
@@ -243,75 +263,183 @@ function seededRand(seed: number, salt: number): number {
 }
 
 /**
- * Широкие пэды и аккорды в слое `accompaniment` (фундамент / ландшафт!).
- * НЕ в harmony — harmony остаётся только для теневой ритм-гитары.
+ * Выбор пары тембров (основной пэд/орган + верхний дышащий подголосок) на 8-тактовом блоке.
+ * Гарантирует переплетение органа и пэда в духе Ричарда Райта (*Shine On*, *Echoes*, *Us and Them*).
+ */
+export function getAmbientOrganPadPair(
+  epoch: number,
+  profile: AmbientStyleProfile,
+  seed: number
+): { padTimbre: string; upperTimbre: string } {
+  const blockIdx = Math.floor(Math.max(0, epoch) / 8);
+  const padLen = profile.padPalette.length;
+  const upperLen = profile.upperPadPalette.length;
+  const padIdx = (blockIdx + Math.floor(seededRand(seed, 907 + profile.id.length * 19) * padLen)) % padLen;
+  const padTimbre = profile.padPalette[padIdx];
+
+  // Верхний слой выбираем в противофазе (к пэду — орган/Rhodes, к органу — тёплый пэд/Rhodes)
+  const isPadOrgan = padTimbre.includes('organ');
+  const preferredUpper = profile.upperPadPalette.filter(t => isPadOrgan ? !t.includes('organ') : t.includes('organ'));
+  const upperPool = preferredUpper.length > 0 ? preferredUpper : profile.upperPadPalette;
+  const upperIdx = (blockIdx + Math.floor(seededRand(seed + blockIdx * 17, 941) * upperPool.length)) % upperPool.length;
+  const upperTimbre = upperPool[upperIdx % upperLen] || profile.arpTimbre;
+
+  return { padTimbre, upperTimbre };
+}
+
+/**
+ * Дышащие органно-пэдовые структуры в слое `accompaniment` (*Shine On* / *Echoes* / *Us and Them*):
+ * 2–3 бережно разнесённых по атаке голоса с мягким вдохом и выдохом, без наслоения аккордов между тактами.
  */
 export function renderAmbientPadChords(
   epoch: number,
   chord: GhostChord,
   tension: number,
   profile: AmbientStyleProfile,
-  seed: number
+  seed: number,
+  activeTimbre?: string
 ): FractalEvent[] {
   const root = chord.rootNote;
   const isMinor = chord.chordType === 'minor';
   const third = isMinor ? 3 : 4;
+  const seventh = isMinor ? 10 : 11;
+  const barIn4 = ((epoch % 4) + 4) % 4;
+  const isOrgan = String(activeTimbre || profile.padTimbre).includes('organ');
 
-  // Один поющий голос пэда за такт (левая рука «одним пальцем»): чередуем корень / квинту / терцию.
-  // Исключает наслоение 3–4 аккордов на пэдах со сверхдлинным сустейном и релизом.
-  const intervals = [0, 7, third];
-  const cycleIdx = ((epoch % intervals.length) + intervals.length) % intervals.length;
-  const iv = intervals[cycleIdx];
-  const wrapPad = (midi: number) => {
+  const wrapLow = (midi: number) => {
     let n = midi;
-    while (n > 69) n -= 12;
+    while (n > 67) n -= 12;
     while (n < 48) n += 12;
     return n;
   };
-  const panCycle = [0, -0.22, 0.22];
+  const wrapColor = (midi: number) => {
+    let n = midi;
+    while (n > 72) n -= 12;
+    while (n < 55) n += 12;
+    return n;
+  };
 
-  return [
-    {
-      type: 'accompaniment',
-      note: wrapPad(root + iv),
-      time: 0,
-      duration: 2.8,
-      weight: clamp(profile.padWeight + tension * 0.04, 0.28, 0.50),
-      technique: 'swell' as Technique,
-      dynamics: 'p' as Dynamics,
-      phrasing: 'legato' as Phrasing,
-      pan: panCycle[cycleIdx],
-      params: {
-        attack: 0.35,
-        release: 1.15,
-        isAmbientPad: true,
-        isOneFinger: true,
-        hand: 'left',
-        seedOffset: seededRand(seed + epoch, 11),
-      },
+  // Чередуем 4-тактовую дыхательную арку: вдох → цветение → зависание (sus4/9/7) → выдох.
+  type PadVoice = { iv: number; t: number; d: number; wScale: number; pan: number; color?: boolean; attack?: number; release?: number };
+  let voices: PadVoice[];
+  const baseAttack = isOrgan ? 0.14 : 0.52;
+  const baseRelease = isOrgan ? 0.92 : 1.32;
+
+  if (barIn4 === 0) {
+    // Вдох: открытая квинта (фундамент в духе Shine On) + мягкая терция позже
+    voices = [
+      { iv: 0, t: 0.0, d: 3.65, wScale: 0.92, pan: -0.26 },
+      { iv: 7, t: 0.18, d: 3.45, wScale: 0.78, pan: 0.24 },
+      { iv: 12 + third, t: 1.25, d: 2.30, wScale: 0.56, pan: 0.34, color: true, attack: isOrgan ? 0.22 : 0.65 },
+    ];
+  } else if (barIn4 === 1) {
+    // Цветение: тёплый аккорд с add9 / m7 (Us and Them)
+    const colorIv = seededRand(seed + epoch, 137) < 0.55 ? 14 : seventh;
+    voices = [
+      { iv: 0, t: 0.0, d: 3.60, wScale: 0.88, pan: 0.20 },
+      { iv: third, t: 0.35, d: 3.25, wScale: 0.72, pan: -0.28 },
+      { iv: colorIv, t: 1.10, d: 2.45, wScale: 0.58, pan: -0.36, color: true, attack: isOrgan ? 0.20 : 0.62 },
+    ];
+  } else if (barIn4 === 2) {
+    // Зависание: органно-пэдовый sus4 / 7 (атмосфера Echoes)
+    voices = [
+      { iv: 0, t: 0.0, d: 3.55, wScale: 0.88, pan: -0.22 },
+      { iv: 5, t: 0.25, d: 1.85, wScale: 0.66, pan: 0.30, color: true },
+      { iv: 7, t: 1.55, d: 2.05, wScale: 0.76, pan: 0.26, attack: isOrgan ? 0.18 : 0.55 },
+    ];
+  } else {
+    // Выдох: просторный 2-голосный отзвук перед сменой следующего 4-тактового квадрата
+    voices = [
+      { iv: 0, t: 0.0, d: 3.40, wScale: 0.84, pan: -0.18, release: isOrgan ? 0.88 : 1.18 },
+      { iv: 7, t: 0.45, d: 2.95, wScale: 0.70, pan: 0.28, release: isOrgan ? 0.88 : 1.18 },
+    ];
+  }
+
+  return voices.map((v, idx) => ({
+    type: 'accompaniment',
+    note: v.color ? wrapColor(root + v.iv) : wrapLow(root + v.iv),
+    time: v.t,
+    duration: v.d,
+    weight: clamp((profile.padWeight + tension * 0.06) * v.wScale, 0.22, 0.50),
+    technique: 'swell' as Technique,
+    dynamics: 'p' as Dynamics,
+    phrasing: 'legato' as Phrasing,
+    pan: v.pan,
+    params: {
+      attack: v.attack ?? baseAttack,
+      release: v.release ?? baseRelease,
+      isAmbientPad: true,
+      isOrganPadBreath: true,
+      hand: 'left',
+      seedOffset: seededRand(seed + epoch, 11 + idx),
     },
-  ];
+  }));
 }
 
 /**
- * Медленные текучие прог-арпеджио в `pianoAccompaniment` (Berlin School / Manfred Mann / Camel).
+ * Вторая, противофазная краска в `pianoAccompaniment`:
+ * — на органных/пэдовых пресетах (`organ`, `organ_soft_jazz`, `synth*`) поёт мягкими 2-голосными дыханиями;
+ * — на `ep_rhodes` расставляет редкие капли *Echoes* / *Us and Them*.
  */
 export function renderAmbientArpeggio(
   epoch: number,
   chord: GhostChord,
   tension: number,
   profile: AmbientStyleProfile,
-  seed: number
+  seed: number,
+  activeTimbre?: string
 ): FractalEvent[] {
-  if (seededRand(seed + epoch, 211) > Math.min(profile.arpChance, 0.62)) return [];
+  if (seededRand(seed + epoch, 211) > profile.arpChance) return [];
 
   const root = chord.rootNote;
   const isMinor = chord.chordType === 'minor';
   const third = isMinor ? 3 : 4;
-  // Только чистые аккордовые опоры, без хаотичных скачков.
-  const chordTones = [0, 7, 12, 12 + third];
+  const seventh = isMinor ? 10 : 11;
   const barIn4 = ((epoch % 4) + 4) % 4;
-  // Раскладываем по ВСЕМУ такту (не сбиваем в первую долю!).
+  const timbre = String(activeTimbre || profile.arpTimbre);
+  const isOrganOrPad = timbre.includes('organ') || timbre.includes('pad') || timbre === 'synth';
+
+  const wrapUpper = (midi: number) => {
+    let n = midi;
+    while (n > 76) n -= 12;
+    while (n < 55) n += 12;
+    return n;
+  };
+
+  if (isOrganOrPad) {
+    // Противофазный органно-пэдовый подголосок (входит на 2–3 доле, пока основной пэд уже звучит)
+    const isOrgan = timbre.includes('organ');
+    const upperVoicings: Array<Array<{ iv: number; t: number; d: number; pan: number }>> = [
+      [{ iv: 12 + third, t: 0.75, d: 2.6, pan: 0.42 }, { iv: 19, t: 1.75, d: 1.75, pan: -0.40 }],
+      [{ iv: 12 + seventh, t: 1.0, d: 2.35, pan: -0.44 }, { iv: 14, t: 2.0, d: 1.55, pan: 0.40 }],
+      [{ iv: 12 + 7, t: 0.5, d: 2.75, pan: 0.38 }, { iv: 12 + third, t: 1.9, d: 1.65, pan: -0.38 }],
+      [{ iv: 14, t: 1.25, d: 2.1, pan: -0.36 }],
+    ];
+    const chosen = upperVoicings[barIn4];
+    return chosen.map(v => ({
+      type: 'pianoAccompaniment',
+      note: wrapUpper(root + v.iv),
+      time: v.t,
+      duration: v.d,
+      weight: clamp(0.24 + tension * 0.08, 0.20, 0.38),
+      technique: 'swell' as Technique,
+      dynamics: 'p' as Dynamics,
+      phrasing: 'legato' as Phrasing,
+      pan: v.pan,
+      params: {
+        attack: isOrgan ? 0.16 : 0.48,
+        release: isOrgan ? 0.82 : 1.08,
+        isAmbientArp: true,
+        isAmbientPad: true,
+        isOrganPadBreath: true,
+        isOneFinger: true,
+        hand: 'right',
+      },
+    }));
+  }
+
+  // Классические деликатные капли Rhodes (атмосфера Echoes / Us and Them)
+  const chordTones = [0, 7, 12, 12 + third];
   const beatSlots = barIn4 === 2
     ? [1.5, 3.0]
     : (epoch % 2 === 0 ? [0.5, 2.0, 3.25] : [1.0, 2.25, 3.5]);
@@ -319,21 +447,21 @@ export function renderAmbientArpeggio(
   return beatSlots.map((beat, i) => {
     const midi = root + chordTones[(i + (epoch % 2)) % chordTones.length];
     let safeMidi = midi;
-    while (safeMidi > 70) safeMidi -= 12;
-    while (safeMidi < 50) safeMidi += 12;
+    while (safeMidi > 72) safeMidi -= 12;
+    while (safeMidi < 52) safeMidi += 12;
     return {
       type: 'pianoAccompaniment',
       note: safeMidi,
       time: beat,
-      duration: 0.75,
-      weight: clamp(0.28 + tension * 0.07, 0.24, 0.42),
+      duration: 0.90,
+      weight: clamp(0.28 + tension * 0.07, 0.24, 0.40),
       technique: 'swell' as Technique,
       dynamics: 'p' as Dynamics,
       phrasing: 'legato' as Phrasing,
       pan: i % 2 === 0 ? -0.38 : 0.38,
       params: {
         attack: 0.025,
-        release: 0.75,
+        release: 0.82,
         isAmbientArp: true,
         isOneFinger: true,
         hand: 'right',

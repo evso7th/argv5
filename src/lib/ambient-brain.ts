@@ -1,11 +1,16 @@
 /**
- * @fileOverview Ambient Brain V140.2 — "Psychedelic Prog-Ambient (One-Finger Both Hands + Noir Sax)".
- * #ЧТО: Двуручная игра «одним пальцем» в аккомпанементе (`accompaniment` = левая рука, `pianoAccompaniment` = правая рука)
- *       с отсечением наслоений пэдов, ограничением хвостов релиза, а также поддержкой `sax_tenor` / `sax_baritone`
- *       и редкими нуарными камео `sax_tenor` (~25% мини-соло в `dark` / `melancholic` / `contemplative` / `dreamy`).
- * #ЗАЧЕМ: В Ambient пэды со сверхдлинным сустейном перегружали движок, а редкие живые выходы тенора добавляют дыхание.
- * #ЭФФЕКТ: Не более 1 одновременной ноты на каждой руке, отсутствие двойного нагромождения пэдов поверх Heritage,
- *          плавный релиз мелодии (до `3.2s`) и органичные одноголосные фразы `sax_tenor` (`MIDI 48–72`, `attack: 0.14`).
+ * @fileOverview Ambient Brain V141.0 — "Slow Fusion Wright Organ-Pad Canvas (Shine On / Echoes / Us & Them)".
+ * #ЧТО:
+ *   - В `accompaniment` и `pianoAccompaniment` подключено 8-тактовое противофазное чередование
+ *     органа и тёплого пэда (`getAmbientOrganPadPair`: `synth_ambient_pad_lush`, `organ_soft_jazz`, `organ`, `synth`, `ep_rhodes`).
+ *   - В `accompaniment` играет дышащая 2–3-голосная органно-пэдовая фактура (с контролируемым хвостом
+ *     `isAmbientPad: true, hand: 'left'`, без наслоения аккордов); поверх Heritage-аккомпанемента
+ *     добавляется мягкое 1-голосное дыхание пэда (итого не более 3 голосов за такт).
+ *   - Вся логика мелодии (Heritage, `renderAmbientFallbackMelody`, `renderAmbientMiniSolo`, нуарные камео `sax_tenor`)
+ *     сохранена полностью без изменений.
+ * #ЗАЧЕМ: Пользователь попросил больше дышащих органно-пэдовых структур в аккомпанементе Slow Fusion
+ *         по референсам *Shine On You Crazy Diamond*, *Echoes* и *Us and Them* с сохранением мелодики.
+ * #ЭФФЕКТ: Обволакивающее дышащее органно-пэдовое полотно, на фоне которого свободно парит мелодия.
  */
 import type {
     FractalEvent,
@@ -33,6 +38,7 @@ import { ShadowBassist } from './shadow-bassist';
 import { UNIFIED_V2_REGISTRY } from './presets-v2';
 import {
     adaptMasterpieceCameo,
+    getAmbientOrganPadPair,
     getAmbientStyleProfile,
     renderAmbientArpeggio,
     renderAmbientBass,
@@ -252,35 +258,43 @@ export class AmbientBrain {
         const ensembleAnchor = this.axiomStartEpoch || 0;
         const mosaicBar = this.getMosaicIndex(epoch, ensembleAnchor, ensembleTotalBars);
 
-        // 1. ACCOMPANIMENT = левая рука строго «одним пальцем» (БЕЗ наслоения пэдов поверх Heritage!)
+        const { padTimbre, upperTimbre } = getAmbientOrganPadPair(epoch, profile, this.seed);
+
+        // 1. ACCOMPANIMENT = дышащее органно-пэдовое полотно (2–3 мягких голоса с контролируемым хвостом)
         let accompEvents: FractalEvent[] = [];
         let heritageAccompEvents: FractalEvent[] = [];
         if (hints.accompaniment) {
-            instrumentOverrides.accompaniment = profile.padTimbre;
+            instrumentOverrides.accompaniment = padTimbre;
 
             if (this.random.next() <= profile.accompBarChance) {
                 this.currentAccompAxioms.forEach(ax => {
                     const role = String(ax.role || '').toLowerCase();
                     if (role.includes('piano')) return;
                     const layer = this.renderHeritageLayer(resChord, epoch, ax.phrase, 'accompaniment', tension, mosaicBar, profile);
-                    heritageAccompEvents.push(...layer.map(ev => ({ ...ev, weight: Math.min(ev.weight, 0.44) })));
+                    heritageAccompEvents.push(...layer.map(ev => ({ ...ev, weight: Math.min(ev.weight, 0.42) })));
                 });
             }
 
+            const padEvents = renderAmbientPadChords(epoch, resChord, tension, profile, this.seed, padTimbre);
             if (heritageAccompEvents.length > 0) {
-                accompEvents = this.enforceOneFinger(heritageAccompEvents, 2, 'low').map(ev => ({
+                const keptHeritage = this.enforceOneFinger(heritageAccompEvents, 2, 'low').map(ev => ({
                     ...ev,
                     params: {
                         ...(ev.params || {}),
                         isOneFinger: true,
                         hand: 'left',
                         isAmbientPad: true,
+                        isOrganPadBreath: true,
                         release: Math.min(ev.params?.release ?? 1.15, 1.25),
                     },
                 }));
+                // Добавляем 1 нижнюю дышащую опору пэда/органа, чтобы полотно не проваливалось под Heritage
+                const breathAnchor = padEvents[0]
+                    ? [{ ...padEvents[0], weight: Math.min(padEvents[0].weight ?? 0.34, 0.36) }]
+                    : [];
+                accompEvents = [...keptHeritage, ...breathAnchor].slice(0, 3);
             } else {
-                const padEvents = renderAmbientPadChords(epoch, resChord, tension, profile, this.seed);
-                accompEvents = this.enforceOneFinger(padEvents, 1, 'low');
+                accompEvents = padEvents.slice(0, 3);
             }
             events.push(...accompEvents);
         }
@@ -297,11 +311,12 @@ export class AmbientBrain {
             this.nextMischiefBar = epoch + waitBars;
         }
 
-        // 2. PIANO ACCOMPANIMENT = правая рука строго «одним пальцем» (текучее арпеджио / Rhodes / пробежка)
+        // 2. PIANO ACCOMPANIMENT = противофазный органно-пэдовый подголосок или деликатные капли Rhodes
         if (hints.pianoAccompaniment) {
-            instrumentOverrides.pianoAccompaniment = profile.arpTimbre;
+            instrumentOverrides.pianoAccompaniment = upperTimbre;
             let rawPianoEvents: FractalEvent[] = [];
             const isPianoRun = mischiefKind === 'piano_run';
+            const isUpperOrganOrPad = upperTimbre.includes('organ') || upperTimbre.includes('pad') || upperTimbre === 'synth';
             if (isPianoRun) {
                 const run = renderAmbientPianoRun(epoch, resChord, tension, profile, this.seed);
                 mischiefLabel = run.label;
@@ -312,16 +327,19 @@ export class AmbientBrain {
                     rawPianoEvents.push(...this.renderHeritageLayer(resChord, epoch, ax.phrase, 'pianoAccompaniment', tension, mosaicBar, profile));
                 });
                 if (rawPianoEvents.length === 0) {
-                    rawPianoEvents = renderAmbientArpeggio(epoch, resChord, tension, profile, this.seed);
+                    rawPianoEvents = renderAmbientArpeggio(epoch, resChord, tension, profile, this.seed, upperTimbre);
                 }
             }
-            const pianoEvents = this.enforceOneFinger(rawPianoEvents, isPianoRun ? 7 : 4, 'high').map(ev => ({
+            const pianoEvents = (isUpperOrganOrPad && !isPianoRun
+                ? rawPianoEvents.slice(0, 2)
+                : this.enforceOneFinger(rawPianoEvents, isPianoRun ? 7 : 4, 'high')
+            ).map(ev => ({
                 ...ev,
                 params: {
                     ...(ev.params || {}),
                     isOneFinger: true,
                     hand: 'right',
-                    release: Math.min(ev.params?.release ?? 0.8, 0.9),
+                    release: Math.min(ev.params?.release ?? (isUpperOrganOrPad ? 1.05 : 0.85), isUpperOrganOrPad ? 1.15 : 0.92),
                 },
             }));
             events.push(...pianoEvents);

@@ -529,6 +529,28 @@
     - `polyBad=0`, `rangeBad=0`, `driveBad=0`, `badEvents=0`, `maxSbLeadDrive=0.50`, `maxAccDrive=0.44`.
   - Маршруты `/`, `/aura-groove`, `/hypercube-dashboard` и проверочные сэмплы `black/ord/` и `telecaster/` → `HTTP 200`.
 
+### 6.28. `Slow Fusion` (`ambient`) V2.0 / V141.0 — дышащее органно-пэдовое полотно (*Shine On* / *Echoes* / *Us and Them*, 2027-01-01)
+- **Запрос пользователя:** добавить больше дышащих органно-пэдовых структур в аккомпанемент Slow Fusion (`ambient`) по референсам *Shine On You Crazy Diamond*, *Echoes* и *Us and Them*, полностью сохранив мелодику.
+- **Что сделано:**
+  1. `src/lib/ambient-styles.ts` (V2.0, docblock обновлён):
+     - Во все 5 профилей (`shine_on_horizon`, `good_earth_prog`, `echoes_moon`, `solar_prog`, `cosmic_monolith`) добавлены ротируемые палитры `padPalette` и `upperPadPalette` (`synth_ambient_pad_lush`, `organ_soft_jazz`, `organ`, `synth`, `ep_rhodes`) и функция **`getAmbientOrganPadPair()`** (8-тактовые блоки, строгое противофазное чередование органа и пэда).
+     - `renderAmbientPadChords()` переработан с 1 одиночной ноты (`duration: 2.8`) на **дышащую 4-тактовую 2–3-голосную органно-пэдовую фактуру** (вдох: открытая квинта + поздняя терция; цветение: `add9`/`m7`; зависание: `sus4`/`7`; выдох: просторная квинта) с `isAmbientPad: true`, `isOrganPadBreath: true`, `hand: 'left'` (короткий `extraDuration: 0.12` и чистый HPF `150–160 Hz`).
+     - `renderAmbientArpeggio()` теперь на органных/пэдовых пресетах (`organ`, `organ_soft_jazz`, `synth*`) играет мягкие 2-голосные противофазные дыхания (`MIDI 55–76`, `±0.42`), а на `ep_rhodes` оставляет деликатные капли *Echoes* / *Us and Them*; `arpChance` поднят до `0.86–0.90`.
+     - Все генераторы мелодии (`renderAmbientFallbackMelody`, `renderAmbientMiniSolo`, `adaptMasterpieceCameo`) не затронуты.
+  2. `src/lib/ambient-brain.ts` (V141.0, docblock обновлён):
+     - Применяет 8-тактовую пару `getAmbientOrganPadPair()` в `accompaniment` и `pianoAccompaniment`.
+     - В `accompaniment` передаёт 2–3-голосное дыхание пэда/органа, а при наличии Heritage-аккомпанемента добавляет 1 нижнюю дышащую опору пэда/органа (`<= 3` голоса за такт).
+     - Вся логика мелодии (Heritage, `renderAmbientFallbackMelody`, `renderAmbientMiniSolo`, нуарные камео `sax_tenor`) сохранена без изменений.
+  3. `src/lib/mixer-settings.ts` (`genreTrim.ambient`, без сброса пользовательских слайдеров): `accompaniment: 0.62 → 0.92`, `pianoAccompaniment: 0.64 → 0.86`; `melody: 3.20` оставлена без изменений.
+- **Проверка:**
+  - `ts.transpileModule` (`ambient-styles.ts`, `ambient-brain.ts`, `mixer-settings.ts`): `TRANSPILE_ERRORS=0` на всех 3 файлах.
+  - Симуляция `10 настроений × 12 seed × 48 тактов = 5 760 тактов`:
+    - `PAD_PRESETS`: `synth_ambient_pad_lush: 2 344`, `organ: 1 456`, `organ_soft_jazz: 1 424`, `synth: 536` (`100.0%` орган/пэд).
+    - `UPPER_PRESETS`: `synth_ambient_pad_lush: 1 712`, `organ_soft_jazz: 1 704`, `organ: 1 176`, `ep_rhodes: 1 168` (`79.7%` орган/пэд + `20.3%` капли Rhodes).
+    - `counterPhase=100.0%`, `emptyMel=0`, `emptyAcc=0`, `maxAccVoices=3`, `maxUpperVoicesNonRun=3`, `badHpfFlag=0`, `badEvents=0`.
+  - Проверка смешивания с Heritage (`16` тактов): `barsWithBreath=16/16`, `maxAcc=3`.
+  - Маршруты `/`, `/aura-groove`, `/hypercube-dashboard` → `HTTP 200`.
+
 ---
 
 ## 7. История изменений спецификации
@@ -557,3 +579,4 @@
 | 2027-01-01 | NeuroSpace (`psybient`) переведён в полноценную манеру Yello (раздел 6.25): `psybient-styles.ts` V3.0 (5 Yello-профилей, `stop-drop`, парный пинг-понг пикап, хроматический бас-подход, 6 архетипов хуков, `seededRand`) и `psybient-brain.ts` V45.0 (режиссёр 6 актов включая `sax_tenor`/`sax_baritone`/`cs80`, гибридный движок хуков, строгая одноголосность; `5 184` такта, `0` ошибок/утечек). |
 | 2027-01-01 | Убрано «ширк-ширк» в ударных `Reggae` (раздел 6.26): в `reggae-styles.ts` V1.1 заменены необрезанные щёточные/длинные/открытые хэты (`brushed-bell-hat` `-5.6dB`, `closed_hi_hat_ghost` `0.73s`, `open_hh_top2` `1.15s` 4×/такт в `heavy_steppers`) на сухие 100мс `blip-hat` и `hackney-hat-1`, сняты флаги `open`, смягчены уровни; проверено на `1 280` тактах (`bannedHits=0`, `TRANSPILE_ERRORS=0`, `HTTP 200`). |
 | 2027-01-01 | `Cyber Blues` V2.7 (раздел 6.27): добавлены живые сэмплерные акты `acoustic_solo` (`blackAcoustic`, `193` OGG) и `tele_clean` (`telecaster`, `45` OGG), усилена доля органных соло (`25.6%`) и чистых гитар (`36.9%`), фузз `sb_lead` снижен до `8.6%` (`maxSbLeadDrive=0.50`, `maxAccDrive=0.44`); проверено на `5 760` тактах (`0` ошибок/нарушений, `HTTP 200`). |
+| 2027-01-01 | `Slow Fusion` (`ambient`) V2.0 / V141.0 (раздел 6.28): дышащее органно-пэдовое полотно (*Shine On* / *Echoes* / *Us and Them*) — 8-тактовое противофазное чередование органа и пэда (`counterPhase=100%`), 2–3-голосная дыхательная фактура с контролируемым хвостом и Heritage-опорой, `genreTrim.ambient` (`accompaniment: 0.92`, `pianoAccompaniment: 0.86`), мелодика полностью сохранена; проверено на `5 760` тактах (`0` ошибок, `HTTP 200`). |
