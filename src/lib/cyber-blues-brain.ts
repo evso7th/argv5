@@ -1,21 +1,16 @@
 /**
- * @fileOverview Cyber Blues Brain V2.3 — "Dramaturgical Soloist Acts & Clean-over-Drive Contrast".
+ * @fileOverview Cyber Blues Brain V2.6 — "Dramaturgical Soloist Acts + Noir Sax + Alvin Lee Slow-Burn (alvin_slow & sb_shine)".
  * #ЗАЧЕМ: Пользователь захотел, чтобы тяжёлая гитара периодически сменялась чистым `guitar_shineOn`,
- *         сэмпловым `cs80` и чистыми органами (`organ`, `organ_soft_jazz`) по живой вариативной
- *         драматургии (привязанной к `T` и 12-тактовому циклу, но не жёсткой по тактам),
- *         включая контраст «чистое органное соло над тёплой перегруженной подложкой».
+ *         сэмпловым `cs80`, чистыми органами, живыми саксофонами (`sax_tenor`/`sax_baritone`) и
+ *         медленной манерой Алвина Ли (*Motel / Bluest Blues*, *Real Life Blues*) для спокойных и тёмных настроений.
  * #ЧТО:
- *   - Добавлен детерминированный от `seed` режиссёр актов солиста (`CyberSoloistAct`) с блоками
+ *   - Добавлен детерминированный от `seed` режиссёр актов солиста (`CyberSoloistAct`, **9 актов**) с блоками
  *     по 8 / 12 / 16 тактов (кратность 4 под `melody-synth-manager-v2` / `accompaniment-synth-manager-v2`).
  *   - Коридоры выбора от напряжения `T` с защитой от повтора подряд и вариативным стартом от трека к треку.
- *   - Зеркальный аккомпанемент против каши:
- *     * `sb_lead` / `sb_shine` -> `sb_guitar_clean` или чистый тёплый `sb_organ`;
- *     * `clean_shine` / `cs80_lead` -> бархатный `sb_synth_ambient_pad_lush` / `sb_organ_soft_jazz`;
- *     * `organ_prog` / `organ_jazz` -> контрастный тёплый перегруженный пэд `sb_synth_ambient_pad_lush`,
- *       приглушённый `sb_guitar_clean` или нижнерегистровый тёмный `sb_organ_prog` (соло на октаву выше!).
- *   - Короткий спад/дыхание и томовый брейк на последнем такте перед сменой солиста.
- *   - Профильная подача фраз и компенсация громкости под каждый солирующий инструмент
- *     (`cs80`, `guitar_shineOn`, `organ`, `organ_soft_jazz`, `sb_guitar_*`).
+ *   - Акт `alvin_slow` (`sb_guitar_shineOn`, ES-335 кранч `drive: 0.38–0.48`, одноголосный) и существующий
+ *     `sb_shine` (`sb_guitar_shineOn`, чуть плотнее `drive: 0.42–0.56`, одноголосный): долгие бенды (`bn`/`vb`)
+ *     и дозированные 4-нотные прострелы раз в 2–4 такта и на turnaround 10–11 без повтора подряд.
+ *   - Зеркальный аккомпанемент против каши и компенсация громкости под каждый солирующий инструмент.
  * #ЭФФЕКТ: Каждый трек Cyber Blues имеет свою живую драматургию смен солиста без грязи и каши.
  */
 import {
@@ -77,10 +72,13 @@ const MOOD_TO_ROCK_PROFILE: Record<Mood, CyberRockProfile> = {
 type CyberSoloistAct =
   | 'sb_lead'      // sb_guitar_muffLead (тяжёлая основа)
   | 'sb_shine'     // sb_guitar_shineOn  (тёплый перегруженный блюз-лид)
+  | 'alvin_slow'   // sb_guitar_shineOn  (медленный Алвин Ли: Motel / Real Life Blues)
   | 'clean_shine'  // guitar_shineOn     (чистый Liquid Shine Lead)
   | 'cs80_lead'    // cs80               (сэмпловый CS-80)
   | 'organ_prog'   // organ              (чистый прог drawbar-орган с Leslie)
-  | 'organ_jazz';  // organ_soft_jazz    (чистый джаз drawbar-орган с Leslie)
+  | 'organ_jazz'     // organ_soft_jazz    (чистый джаз drawbar-орган с Leslie)
+  | 'tenor_noir'     // sax_tenor          (дымчатый нуарный тенор-саксофон)
+  | 'baritone_growl';// sax_baritone       (низкий рычащий баритон-саксофон)
 
 interface SoloistActState {
   act: CyberSoloistAct;
@@ -93,20 +91,26 @@ interface SoloistActState {
 const ACT_MELODY_PRESET: Record<CyberSoloistAct, string> = {
   sb_lead: 'sb_guitar_muffLead',
   sb_shine: 'sb_guitar_shineOn',
+  alvin_slow: 'sb_guitar_shineOn',
   clean_shine: 'guitar_shineOn',
   cs80_lead: 'cs80',
   organ_prog: 'organ',
   organ_jazz: 'organ_soft_jazz',
+  tenor_noir: 'sax_tenor',
+  baritone_growl: 'sax_baritone',
 };
 
 // Компенсация воспринимаемой громкости между сэмплером cs80, чистыми органами и перегруженными гитарами.
 const ACT_MELODY_WEIGHT_SCALE: Record<CyberSoloistAct, number> = {
   sb_lead: 1.00,
   sb_shine: 0.98,
+  alvin_slow: 0.99,
   clean_shine: 0.92,
   cs80_lead: 1.18,
   organ_prog: 0.84,
   organ_jazz: 0.86,
+  tenor_noir: 1.06,
+  baritone_growl: 1.12,
 };
 
 export interface BluesBrainConfig {
@@ -282,8 +286,12 @@ export class CyberBluesBrain {
     return act === 'organ_prog' || act === 'organ_jazz';
   }
 
+  private isSaxSoloAct(act: CyberSoloistAct): boolean {
+    return act === 'tenor_noir' || act === 'baritone_growl';
+  }
+
   private isCleanSoloAct(act: CyberSoloistAct): boolean {
-    return act === 'clean_shine' || act === 'cs80_lead' || this.isOrganSoloAct(act);
+    return act === 'clean_shine' || act === 'alvin_slow' || act === 'cs80_lead' || this.isOrganSoloAct(act) || this.isSaxSoloAct(act);
   }
 
   /** Равномерный детерминированный хеш для драматургии актов (calculateMusiNum — сумма цифр и сильно кластеризует 0..35). */
@@ -311,8 +319,24 @@ export class CyberBluesBrain {
     if (act === 'cs80_lead') {
       return r < 65 ? 'sb_synth_ambient_pad_lush' : 'sb_guitar_clean';
     }
+    if (act === 'tenor_noir') {
+      // Дымчатый тенор над тёплым перегруженным пэдом, джаз-органом или приглушённым кранчем
+      if (r < 45) return 'sb_synth_ambient_pad_lush';
+      if (r < 78) return 'sb_organ_soft_jazz';
+      return 'sb_guitar_clean';
+    }
+    if (act === 'baritone_growl') {
+      // Густой нуарный баритон над разрежённой гитарой или тёмным пэдом
+      return r < 55 ? 'sb_synth_ambient_pad_lush' : 'sb_guitar_clean';
+    }
     if (act === 'clean_shine') {
       return r < 55 ? 'sb_organ_soft_jazz' : 'sb_synth_ambient_pad_lush';
+    }
+    if (act === 'alvin_slow') {
+      // Просторная прозрачная подложка под медленный ES-335: мягкий орган, тёплый пэд или чистая гитара.
+      if (r < 45) return 'sb_organ_soft_jazz';
+      if (r < 80) return 'sb_synth_ambient_pad_lush';
+      return 'sb_guitar_clean';
     }
     if (act === 'sb_shine') {
       return r < 55 ? 'sb_guitar_clean' : 'sb_organ_soft_jazz';
@@ -329,17 +353,21 @@ export class CyberBluesBrain {
 
     if (tension < 0.42) {
       pool = profile === 'desert'
-        ? ['cs80_lead', 'clean_shine', 'organ_jazz', 'sb_shine']
-        : ['clean_shine', 'cs80_lead', 'organ_jazz', 'sb_shine', 'sb_lead'];
+        ? ['alvin_slow', 'alvin_slow', 'cs80_lead', 'clean_shine', 'organ_jazz', 'sb_shine', 'tenor_noir']
+        : (profile === 'doom'
+          ? ['alvin_slow', 'alvin_slow', 'clean_shine', 'cs80_lead', 'organ_jazz', 'sb_shine', 'sb_lead', 'tenor_noir', 'baritone_growl']
+          : ['clean_shine', 'cs80_lead', 'organ_jazz', 'sb_shine', 'sb_lead', 'tenor_noir', 'baritone_growl']);
     } else if (tension <= 0.72) {
       pool = profile === 'doom'
-        ? ['sb_lead', 'sb_lead', 'sb_shine', 'organ_prog', 'clean_shine', 'cs80_lead', 'organ_jazz']
+        ? ['alvin_slow', 'alvin_slow', 'sb_lead', 'sb_shine', 'organ_prog', 'clean_shine', 'cs80_lead', 'organ_jazz', 'tenor_noir', 'baritone_growl']
         : (profile === 'outlaw'
-          ? ['sb_lead', 'sb_shine', 'sb_lead', 'organ_prog', 'clean_shine', 'organ_jazz', 'cs80_lead']
-          : ['sb_shine', 'clean_shine', 'cs80_lead', 'organ_jazz', 'sb_lead', 'organ_prog']);
+          ? ['sb_lead', 'sb_shine', 'sb_lead', 'organ_prog', 'clean_shine', 'organ_jazz', 'cs80_lead', 'tenor_noir', 'baritone_growl']
+          : ['alvin_slow', 'alvin_slow', 'sb_shine', 'clean_shine', 'cs80_lead', 'organ_jazz', 'sb_lead', 'organ_prog', 'tenor_noir']);
     } else {
-      // На пиках напряжения — тяжёлая гитара с редким контрастным выходом прог-органа
-      pool = ['sb_lead', 'sb_lead', 'sb_shine', 'organ_prog', 'clean_shine'];
+      // На пиках напряжения — тяжёлая гитара с контрастным выходом прог-органа, рычащего баритона или медленного Алвина Ли в doom/desert
+      pool = (profile === 'doom' || profile === 'desert')
+        ? ['sb_lead', 'sb_lead', 'alvin_slow', 'sb_shine', 'organ_prog', 'clean_shine', 'baritone_growl']
+        : ['sb_lead', 'sb_lead', 'sb_shine', 'organ_prog', 'clean_shine', 'baritone_growl'];
     }
 
     // Не повторяем тот же акт подряд (кроме высокого напряжения на sb_lead)
@@ -376,6 +404,27 @@ export class CyberBluesBrain {
   }
 
   private wrapActMelodyNote(midi: number, act: CyberSoloistAct): number {
+    if (act === 'tenor_noir') {
+      // Рабочий бархатный диапазон реального тенор-сакса (C3–D5, exact chromatic 44..76)
+      let v = midi;
+      while (v < 48) v += 12;
+      while (v > 74) v -= 12;
+      return v;
+    }
+    if (act === 'baritone_growl') {
+      // Рабочий нуарный диапазон реального баритона (E2–A3, выше суб-баса!)
+      let v = midi;
+      while (v < 40) v += 12;
+      while (v > 57) v -= 12;
+      return v;
+    }
+    if (act === 'alvin_slow') {
+      // Певучий регистр ES-335 (E3–G5)
+      let v = midi;
+      while (v < 52) v += 12;
+      while (v > 79) v -= 12;
+      return v;
+    }
     if (this.isOrganSoloAct(act)) {
       // Поднимаем органное соло над тёмной подложкой, удерживая в комфортной верхней тесситуре C4–F#5
       let v = midi + 12;
@@ -886,9 +935,10 @@ export class CyberBluesBrain {
           if (e.params.hand === 'left') e.weight = Math.min(e.weight || 0.7, isCleanSolo ? 0.52 : 0.64);
         }
       } else if (e.type === 'melody') {
-        if (isCleanSolo) {
+        const isAlvinLeeAct = actState.act === 'alvin_slow' || actState.act === 'sb_shine';
+        if (isCleanSolo || isAlvinLeeAct) {
           const slot = Math.round(e.time * 8);
-          if (seenMelSlots.has(slot)) return; // убираем гитарные дабл-стопы на cs80 / shineOn / органе
+          if (seenMelSlots.has(slot)) return; // убираем гитарные дабл-стопы на cs80 / shineOn / органе / alvin_slow / sb_shine
           seenMelSlots.add(slot);
         }
         e.note = this.wrapActMelodyNote(e.note, actState.act);
@@ -901,6 +951,30 @@ export class CyberBluesBrain {
         } else if (actState.act === 'clean_shine') {
           e.duration = clamp(e.duration * 1.25, 0.35, 3.6);
           e.params.drive = 0.22;
+        } else if (isAlvinLeeAct) {
+          // Манера медленного Алвина Ли на `alvin_slow` (ES-335 0.38..0.48) и `sb_shine` (чуть плотнее 0.42..0.56).
+          const isLong = (e.duration || 0) >= 0.55;
+          const bHash = this.dramaturgyHash(this.seed, epoch * 17 + Math.round(e.time * 10), Math.round(e.note), 100);
+          e.phrasing = isLong ? 'legato' : (e.phrasing || 'staccato');
+          e.duration = isLong ? clamp(e.duration * 1.22, 0.45, 3.5) : clamp(e.duration, 0.16, 0.9);
+          if (isLong && bHash < 84) e.technique = (bHash % 3 === 0 ? 'vb' : 'bn') as any;
+          e.params.release = isLong ? 1.65 : 0.85;
+          e.params.drive = actState.act === 'alvin_slow'
+            ? clamp(0.38 + tension * 0.10, 0.38, 0.48)
+            : clamp(0.42 + tension * 0.12, 0.42, 0.56);
+          e.params.alvinSlowBurn = true;
+        } else if (actState.act === 'tenor_noir') {
+          e.phrasing = 'legato';
+          e.duration = clamp(e.duration * 1.28, 0.42, 3.6);
+          e.params.attack = 0.06;
+          e.params.release = 0.65;
+          e.params.drive = 0; // чистый живой тенор-саксофон!
+        } else if (actState.act === 'baritone_growl') {
+          e.phrasing = 'legato';
+          e.duration = clamp(e.duration * 1.20, 0.45, 3.5);
+          e.params.attack = 0.08;
+          e.params.release = 0.72;
+          e.params.drive = 0; // чистый живой баритон-саксофон!
         } else if (isOrganSolo) {
           e.technique = 'hit' as any;
           e.duration = clamp(e.duration * 0.92, 0.22, 2.8);
@@ -913,6 +987,64 @@ export class CyberBluesBrain {
       }
       shapedEvents.push(e);
     });
+
+    // Фирменный дозированный прострел Алвина Ли для `alvin_slow` и `sb_shine` (раз в 2–4 такта и на turnaround 10–11, строго не подряд).
+    if ((actState.act === 'alvin_slow' || actState.act === 'sb_shine') && !isStopTime && !isBridge) {
+      const alvinBar12 = getBluesBarIn12(epoch);
+      const prevBar12 = getBluesBarIn12(epoch - 1);
+      const isTurnaround = alvinBar12 === 10 || alvinBar12 === 11;
+      const burstChance = 36;
+      const turnaroundChance = 58;
+      const roll = this.dramaturgyHash(this.seed + 71, epoch, 313, 100);
+      const prevRoll = this.dramaturgyHash(this.seed + 71, epoch - 1, 313, 100);
+      const prevBurst = epoch > 0 && (
+        ((prevBar12 === 10 || prevBar12 === 11) && prevRoll < turnaroundChance) ||
+        ((epoch - 1) % 2 === 1 && prevRoll < burstChance)
+      );
+      const shouldBurst = !prevBurst && ((isTurnaround && roll < turnaroundChance) || (epoch % 2 === 1 && roll < burstChance));
+      if (shouldBurst) {
+        const es335Drive = actState.act === 'alvin_slow'
+          ? clamp(0.38 + tension * 0.10, 0.38, 0.48)
+          : clamp(0.42 + tension * 0.12, 0.42, 0.56);
+        const filtered = shapedEvents.filter(e => e.type !== 'melody' || e.time < 2.34);
+        shapedEvents.length = 0;
+        shapedEvents.push(...filtered);
+
+        const root = resChord.rootNote + 12 + this.currentTransposition;
+        const isMinor = resChord.chordType === 'minor';
+        const patterns = isMinor
+          ? [[0, 3, 5, 6, 7], [10, 7, 6, 5, 3], [3, 5, 6, 7, 10]]
+          : [[3, 4, 5, 7, 12], [9, 7, 5, 4, 7], [3, 4, 7, 9, 10]];
+        const pat = patterns[this.dramaturgyHash(this.seed, epoch, 97, patterns.length)];
+        const burstTimes = [2.44, 2.62, 2.80, 2.98];
+        burstTimes.forEach((bt, idx) => {
+          shapedEvents.push({
+            type: 'melody',
+            note: this.wrapActMelodyNote(root + pat[idx], actState.act === 'alvin_slow' ? 'alvin_slow' : 'sb_shine'),
+            time: bt,
+            duration: 0.17,
+            weight: clamp((0.78 + idx * 0.04) * melWeightScale, 0.68, 0.94),
+            technique: (idx === 0 ? 'hm' : 'pick') as any,
+            dynamics: 'mf' as Dynamics,
+            phrasing: 'legato',
+            pan: -0.14,
+            params: { attack: 0.006, release: 0.52, drive: es335Drive, tension, alvinSlowBurn: true, alvinBurst: true },
+          });
+        });
+        shapedEvents.push({
+          type: 'melody',
+          note: this.wrapActMelodyNote(root + pat[4], actState.act === 'alvin_slow' ? 'alvin_slow' : 'sb_shine'),
+          time: 3.18,
+          duration: 0.78,
+          weight: clamp((0.92 + tension * 0.06) * melWeightScale, 0.86, 1.04),
+          technique: 'bn' as any,
+          dynamics: 'f' as Dynamics,
+          phrasing: 'legato',
+          pan: -0.14,
+          params: { attack: 0.006, release: 1.75, drive: es335Drive, tension, alvinSlowBurn: true, alvinBurstTarget: true },
+        });
+      }
+    }
 
     const profileLabel = this.getRockProfile().toUpperCase();
     const actLabel = actState.act.toUpperCase();

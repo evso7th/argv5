@@ -10,7 +10,11 @@
  *     одной нотой на удар (3 ноты/такт, `release: 0.22s`, `isOneFinger: true`).
  *   - `renderClassicPianoAnswer`: строгая одноголосная дедупликация по временным слотам
  *     (макс. 3 ноты/такт, без наложения нот на одном тике, `release: 0.42s`, `isOneFinger: true`).
- * #ЭФФЕКТ: Прозрачное, качающее и плавное звучание Cafe's Blues без наслоений аккордов и заиканий.
+ *   - V1.2: Добавлена медленная манера Алвина Ли (*Motel / Bluest Blues* для `calm` и
+ *     *Real Life Blues* для `dark`, впервые включённого в `CLASSIC_BLUES_MOODS`): много воздуха,
+ *     долгие певучие бенды (`bendBias 0.84–0.86`), тёплый ES-335 кранч (`drive 0.34–0.44`) и
+ *     дозированные короткие прострелы перед посадкой в целевую ноту (`applyAlvinLeeSlowBurn`).
+ * #ЭФФЕКТ: Прозрачное, качающее и плавное звучание Cafe's Blues с живой экспрессией медленного Алвина Ли.
  */
 
 import type { FractalEvent, GhostChord, InstrumentPart, Mood, Technique } from '@/types/music';
@@ -22,10 +26,11 @@ import {
   calculateMusiNum,
 } from './music-theory';
 
-export type ClassicBluesMood = 'calm' | 'joyful' | 'epic' | 'enthusiastic';
+export type ClassicBluesMood = 'calm' | 'dark' | 'joyful' | 'epic' | 'enthusiastic';
 
 export const CLASSIC_BLUES_MOODS: readonly ClassicBluesMood[] = [
   'calm',
+  'dark',
   'joyful',
   'epic',
   'enthusiastic',
@@ -60,6 +65,8 @@ export interface ClassicBluesProfile {
   snareWeight: number;
   /** Шанс добавить короткую быструю триольную пробежку в конце фразы */
   turnaroundRunChance: number;
+  /** Медленная манера Алвина Ли: воздух + долгие бенды + дозированный прострел в целевую ноту */
+  alvinSlowBurn?: boolean;
 }
 
 /**
@@ -68,23 +75,44 @@ export interface ClassicBluesProfile {
  */
 export const CLASSIC_BLUES_PROFILES: Record<ClassicBluesMood, ClassicBluesProfile> = {
   calm: {
-    label: 'Slow White Blues',
-    shuffleStrength: 0.55,
-    accompPlayChance: 0.85,
-    sieveDropChance: 0.25,
-    harmonyBaseWeight: 0.62,
+    label: 'Motel Blues (Alvin Lee)',
+    shuffleStrength: 0.54,
+    accompPlayChance: 0.78,
+    sieveDropChance: 0.34,
+    harmonyBaseWeight: 0.58,
     harmonyAnswerBars: false,
-    leadDrive: 0.28,
-    leadAttack: 0.008,
-    bendBias: 0.72,
+    leadDrive: 0.34,
+    leadAttack: 0.007,
+    bendBias: 0.86,
     preferredLead: 'guitar_shineOn',
     bassStyle: 'walking_shuffle',
     bassDrive: 0.22,
     drumFillEvery: 8,
-    hatSkipWeight: 0.26,
-    kickWeight: 1.02,
+    hatSkipWeight: 0.24,
+    kickWeight: 1.00,
     snareWeight: 0.90,
-    turnaroundRunChance: 0.22,
+    turnaroundRunChance: 0.36,
+    alvinSlowBurn: true,
+  },
+  dark: {
+    label: 'Real Life Blues (Alvin Lee)',
+    shuffleStrength: 0.62,
+    accompPlayChance: 0.82,
+    sieveDropChance: 0.30,
+    harmonyBaseWeight: 0.64,
+    harmonyAnswerBars: true,
+    leadDrive: 0.44,
+    leadAttack: 0.006,
+    bendBias: 0.84,
+    preferredLead: 'guitar_shineOn',
+    bassStyle: 'walking_shuffle',
+    bassDrive: 0.30,
+    drumFillEvery: 8,
+    hatSkipWeight: 0.28,
+    kickWeight: 1.08,
+    snareWeight: 0.98,
+    turnaroundRunChance: 0.44,
+    alvinSlowBurn: true,
   },
   joyful: {
     label: 'Detroit Shuffle',
@@ -893,3 +921,147 @@ export function renderLPianistTurnaround(
     params: { attack: 0.006, release: 0.42, turnaroundRule: rule },
   }));
 }
+
+/** Равномерный 32-битный хеш для дозированных прострелов (без кластеризации calculateMusiNum). */
+function alvinSlowHash(a: number, b: number, c: number, mod: number): number {
+  if (mod <= 0) return 0;
+  let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(c | 0, 2147483647)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) | 0;
+  h = (h ^ (h >>> 16)) >>> 0;
+  return h % mod;
+}
+
+/**
+ * Почерк медленного Алвина Ли (*Motel Blues* / *The Bluest Blues* / *Real Life Blues*):
+ * - строгая одноголосная артикуляция (убираем дабл-стопы для чистого дыхания),
+ * - длинные певучие целевые ноты с широким бендом/вибрато и тёплым ES-335 кранчем,
+ * - дозированный хлёсткий прострел (4 быстрые ноты → посадка в долгий бенд на сильную/заключительную долю)
+ *   примерно раз в 2–4 такта и на turnaround 11–12 (никогда 2 такта подряд).
+ */
+export function applyAlvinLeeSlowBurn(
+  events: FractalEvent[],
+  chord: GhostChord,
+  epoch: number,
+  tension: number,
+  transposition: number,
+  wrapMelody: (n: number) => number,
+  profile: ClassicBluesProfile,
+  seed: number
+): FractalEvent[] {
+  if (!profile.alvinSlowBurn) return events;
+
+  const nonMelody: FractalEvent[] = [];
+  const bestBySlot = new Map<number, FractalEvent>();
+  const warmDrive = clamp(profile.leadDrive + tension * 0.04, 0.30, 0.48);
+
+  for (const e of events) {
+    if (e.type !== 'melody') {
+      nonMelody.push(e);
+      continue;
+    }
+    const isLong = (e.duration || 0) >= 0.55;
+    const h = alvinSlowHash(seed, epoch * 17 + Math.round(e.time * 10), Math.round(e.note), 100);
+    const useBend = isLong && h < Math.round(profile.bendBias * 100);
+    const shaped: FractalEvent = {
+      ...e,
+      duration: isLong ? Math.min(3.4, Math.max(0.45, (e.duration || 0.6) * 1.18)) : Math.max(0.16, e.duration || 0.25),
+      phrasing: (isLong ? 'legato' : (e.phrasing || 'staccato')) as Phrasing,
+      technique: (useBend ? (h % 3 === 0 ? 'vb' : 'bn') : (e.technique || 'pick')) as Technique,
+      params: {
+        ...(e.params || {}),
+        attack: profile.leadAttack,
+        release: isLong ? 1.65 : 0.85,
+        drive: warmDrive,
+        alvinSlowBurn: true,
+      },
+    };
+    const slot = Math.round(shaped.time * 10);
+    const prev = bestBySlot.get(slot);
+    if (!prev || (shaped.weight ?? 0) > (prev.weight ?? 0)) {
+      bestBySlot.set(slot, shaped);
+    }
+  }
+
+  let melEvents = Array.from(bestBySlot.values()).sort((a, b) => a.time - b.time);
+
+  // Дозированный прострел: раз в 2–4 такта или на turnaround 10–11, но НЕ подряд (even-gated).
+  const barIn12 = getBluesBarIn12(epoch);
+  const isTurnaround = barIn12 === 10 || barIn12 === 11;
+  const burstChance = Math.round(profile.turnaroundRunChance * 92);
+  const turnaroundChance = Math.round(profile.turnaroundRunChance * 140);
+  const roll = alvinSlowHash(seed + 71, epoch, 313, 100);
+  const prevRoll = alvinSlowHash(seed + 71, epoch - 1, 313, 100);
+  const prevBarIn12 = getBluesBarIn12(epoch - 1);
+  const prevTriggered = (epoch > 0) && (
+    ((prevBarIn12 === 10 || prevBarIn12 === 11) && prevRoll < turnaroundChance) ||
+    ((epoch - 1) % 2 === 1 && prevRoll < burstChance)
+  );
+  const shouldBurst = !prevTriggered && (
+    (isTurnaround && roll < turnaroundChance) ||
+    (epoch % 2 === 1 && roll < burstChance)
+  );
+
+  if (shouldBurst) {
+    // Освобождаем воздух перед прострелом, чтобы очередь звучала рельефно
+    melEvents = melEvents.filter(e => e.time < 2.34);
+
+    const root = chord.rootNote + 12 + transposition;
+    const isMinor = chord.chordType === 'minor';
+    // Сладко-горькая окраска: в миноре добавляем b5 и b7, в мажор/доминанте — смесь b3 и «сладкой» 3/6
+    const scalePool = isMinor
+      ? [
+          [0, 3, 5, 6, 7],
+          [10, 7, 6, 5, 3],
+          [3, 5, 6, 7, 10],
+        ]
+      : [
+          [3, 4, 5, 7, 12],
+          [9, 7, 5, 4, 7],
+          [3, 4, 7, 9, 10],
+        ];
+    const pattern = scalePool[alvinSlowHash(seed, epoch, 97, scalePool.length)];
+    const burstTimes = [2.44, 2.62, 2.80, 2.98];
+
+    burstTimes.forEach((bt, idx) => {
+      melEvents.push({
+        type: 'melody',
+        note: wrapMelody(root + pattern[idx]),
+        time: bt,
+        duration: 0.17,
+        weight: clamp(0.76 + idx * 0.04, 0.74, 0.90),
+        technique: (idx === 0 ? 'hm' : 'pick') as Technique,
+        dynamics: 'mf' as Dynamics,
+        phrasing: 'legato' as Phrasing,
+        pan: -0.14,
+        params: {
+          attack: profile.leadAttack,
+          release: 0.52,
+          drive: warmDrive,
+          alvinBurst: true,
+        },
+      });
+    });
+
+    // Посадка в долгий «плачущий» бенд на целевую ноту
+    melEvents.push({
+      type: 'melody',
+      note: wrapMelody(root + pattern[4]),
+      time: 3.18,
+      duration: 0.76,
+      weight: clamp(0.92 + tension * 0.06, 0.88, 1.00),
+      technique: 'bn' as Technique,
+      dynamics: 'f' as Dynamics,
+      phrasing: 'legato' as Phrasing,
+      pan: -0.14,
+      params: {
+        attack: profile.leadAttack,
+        release: 1.75,
+        drive: warmDrive,
+        alvinBurstTarget: true,
+      },
+    });
+  }
+
+  return [...nonMelody, ...melEvents.sort((a, b) => a.time - b.time)];
+}
+

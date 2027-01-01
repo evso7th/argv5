@@ -1,5 +1,10 @@
 import type { FractalEvent } from '@/types/fractal';
 import type { Note } from "@/types/music";
+/**
+ * #ЧТО: Добавлена ленивая автозагрузка VIOLIN_SAMPLES при первом обращении к 'violin' и передача pan.
+ * #ЗАЧЕМ: Не утяжелять холодный старт (audio-engine-context вызывает init(true)), но гарантировать живую скрипку в harmony.
+ * #ЭФФЕКТ: При первом появлении 'violin' в Ambient сэмплы подгружаются один раз (~1.4 МБ) и дальше звучат мгновенно.
+ */
 import { ViolinSamplerPlayer } from './violin-sampler-player';
 import { TelecasterChordsSampler } from './telecaster-chords-sampler';
 import { YamahaChordsSampler } from './yamaha-chords-sampler';
@@ -136,6 +141,7 @@ export class HarmonySynthManager {
             duration: event.duration * beatDuration,
             velocity: event.weight,
             chordName: event.chordName,
+            pan: event.pan,
             params: event.params,
         }));
 
@@ -155,7 +161,13 @@ export class HarmonySynthManager {
                     this.guitarChords.schedule(notes, barStartTime);
                     break;
                 case 'yamahaChords': this.yamahaChords.schedule(notes, barStartTime); break;
-                case 'violin': this.violin.schedule(notes, barStartTime); break;
+                case 'violin':
+                    if (!this.violin.isInitialized) {
+                        void this.violin.loadInstrument('violin', VIOLIN_SAMPLES);
+                    } else {
+                        this.violin.schedule(notes, barStartTime);
+                    }
+                    break;
             }
         } else {
             if (this.activeSynthPreset !== effectiveInstrument) {
@@ -172,6 +184,9 @@ export class HarmonySynthManager {
     public async setInstrument(instrumentName: string) {
         if (!this.isInitialized) return;
         this.activeInstrumentName = instrumentName;
+        if (instrumentName === 'violin' && !this.violin.isInitialized) {
+            await this.violin.loadInstrument('violin', VIOLIN_SAMPLES);
+        }
         
         const isSampler = ['guitarChords', 'telecasterChords', 'yamahaChords', 'violin'].includes(instrumentName);
         if (!isSampler && instrumentName !== 'none' && instrumentName !== 'flute' && instrumentName !== 'piano') {

@@ -420,6 +420,53 @@
   - Не-мелодийные утечки гитар/рока: `[]`; невалидные пресеты: `[]`; снейр-ролл на переходах: `85 / 85`; `kickOnlyBars: 0`, `maxKickInBar: 4`.
   - Маршруты `/`, `/aura-groove`, `/hypercube-dashboard` → `HTTP 200`.
 
+### 6.22. Подключение живой скрипки `public/assets/violin-samples` в `Ambient` (2027-01-01)
+- **Запрос пользователя:** подключить загруженные 34 MP3-сэмпла скрипки в `ViolinSamplerPlayer` и аккуратно добавить скрипку в слой `harmony` жанра `ambient` в пару к аккордам.
+- **Проверка ассетов:** в `public/assets/violin-samples` (`1.5 МБ`) найдено `24` чистые ноты `G2–B5`, `33` уникальных хеша (пропущены только дубль `e-5 (1).mp3` и обрезанный `8.1K` `a-3-lowered.mp3` → **32 чистых файла, `1.43 МБ`**).
+- **Что сделано:**
+  1. `src/lib/samples.ts`: заполнен `VIOLIN_SAMPLES` (24 ноты `G2–B5`, velocity-слои `gentle: 0.45`, `lowered: 0.55`, `base: 0.78`, `voiced/vibrating/long: 0.95`).
+  2. `src/lib/violin-sampler-player.ts` (V5.1): добавлена дедупликация загрузки (`loadingPromises`), мягкая смычковая огибающая (`params.attack` / `params.release`, хвост до `7.5s`), поддержка `pan` (`StereoPannerNode`) с очисткой и `cancelScheduledValues(now)`.
+  3. `src/lib/harmony-synth-manager.ts`: ленивая автозагрузка `VIOLIN_SAMPLES` при первом обращении к `'violin'` (не замедляет холодный старт) и проброс `event.pan`.
+  4. `src/lib/ambient-styles.ts`: `'violin'` добавлена в `harmonyTimbres` во всех профилях `ambient` рядом с аккордами, кластеризующийся `calculateMusiNum` заменён на равномерный хеш, смягчены `attack: 0.32` / `release: 1.35` и чередование панорамы.
+- **Проверка:** `ts.transpileModule` — `4/4` файла, `ERRORS=0`; `VIOLIN_SAMPLES`: `24` ноты, `32` файла, `missing=0`, `small=0`, `1.43 МБ`; симуляция `renderAmbientHarmonySpice` (6 настроений × 24 seed × 32 такта): `violin: 399`, `guitarChords: 526`, `yamahaChords: 291`, `telecasterChords: 158`, диапазон `MIDI 60..67`; `MP3 A4` и `/`, `/aura-groove`, `/hypercube-dashboard` → `HTTP 200`.
+
+### 6.23. Подключение живых саксофонов `sax_tenor` и `sax_baritone` (2027-01-01)
+- **Запрос пользователя:** подключить загруженные MTG Freesound `.ogg`-паки из `public/assets/sax-samples/sax-tenor` (`66` файлов, `4.00 МБ`) и `public/assets/sax-samples/sax-baritone` (`100` файлов, из них `44` чистых в 2 полных слоях, `1.67 МБ`) как ленивые хроматические сэмплеры мелодии.
+- **Важный нюанс именования:** в исходных `.ogg`-файлах Freesound удалён символ `#` (например, `359181__mtg__sax-tenor-g2.ogg` — это `G#2` / MIDI `44`, а `a2` встречается дважды для `A2` и `A#2`). Хроматическая привязка выполнена строго по последовательному Freesound ID и проверена автоматической сверкой `letter + octave` — **`110/110` файлов, `pitchMismatch=0`**.
+- **Что сделано:**
+  1. `src/lib/sax-sampler-player.ts` (NEW, V1.0): выделенный хроматический многослойный `SaxSamplerPlayer` (`tenor` / `baritone`), ленивый `load()` через `vault.fetch()` с дедупликацией `loadingPromise`, тёплый тракт трости (`preamp → hpf [135/120 Hz] → lpf [5200/3600 Hz] → outputNode`), мягкая огибающая (`attack`/`release`, хвост до `6.0s`), `StereoPannerNode`, квота голосов (`8` мобильные / `16` ПК), `cancelScheduledValues(now)` и полная очистка (`cleanup` / `stopAll` / `dispose`).
+  2. `src/lib/samples.ts`: добавлены хроматические карты `TENOR_SAX_SAMPLES` (`33` полутона, MIDI `44..76` / `G#2..E5`, 2 слоя `vel 0.68 / 0.96` = `66` `.ogg`, `4.00 МБ`) и `BARITONE_SAX_SAMPLES` (`22` полутона, MIDI `36..57` / `C2..A3`, 2 полных слоя `vel 0.62 / 0.96` = `44` `.ogg`, `1.67 МБ`; лишние неполные циклы на диске не удалялись).
+  3. `src/lib/melody-synth-manager-v2.ts`: внутренние экземпляры `saxTenorSampler` и `saxBaritoneSampler` (для `partName === 'melody'`, без ломающих изменений конструктора), ленивый `.load()` при переключении, маршрутизация `schedule()`, пропорциональный `setPreampGain()`, очистка в `allNotesOff()` / `dispose()`.
+  4. `src/lib/cyber-blues-brain.ts` (V2.4): добавлены 2 чистых одноголосных акта солиста — `tenor_noir` (`sax_tenor`, MIDI `48–74`, `attack: 0.06`, `release: 0.65`, `duration ×1.28`, `drive: 0`) и `baritone_growl` (`sax_baritone`, MIDI `40–57`, `attack: 0.08`, `release: 0.72`, `duration ×1.20`, `drive: 0`) над чистыми подложками и смягчённым Rhodes (`<= 0.36`).
+  5. `src/lib/blues-brain.ts` (V89.9): по-квадратная ротация в `classicProfile` — каждый 3-й 12-тактовый квадрат играет `sax_tenor` (одноголосно, MIDI `48–74`, `duration ×1.22`, `attack: 0.06`, `release: 0.65`, `drive: 0`, подпись `Tenor Sax`). Двуручный инвариант «одним пальцем» полностью сохранён.
+  6. `src/lib/ambient-brain.ts` (V140.2) и `src/lib/psybient-brain.ts` (V44.6): `'sax_tenor'` и `'sax_baritone'` добавлены в `PLAYABLE_MELODY_SAMPLERS`; в `Ambient` в `dark` / `melancholic` / `contemplative` / `dreamy` ~25% мини-соло звучат как нуарное камео `sax_tenor` (одноголосно, MIDI `48–72`, `attack: 0.14`, `release: 1.1`, `drive: 0`, подпись `Tenor Sax · ...`).
+- **Проверка:**
+  - `ts.transpileModule`: `7/7` файлов, `ERRORS=0`.
+  - Сверка ассетов: `TENOR_SAX_SAMPLES` `33/33` (MIDI `44..76`, `66` файлов, `missing=0`, `tiny=0`, `pitchMismatch=0`, `4.00 МБ`); `BARITONE_SAX_SAMPLES` `22/22` (MIDI `36..57`, `44` файла, `missing=0`, `tiny=0`, `pitchMismatch=0`, `1.67 МБ`).
+  - HTTP-проверки: `/`, `/aura-groove`, `/hypercube-dashboard` → `HTTP 200`; `tenor g2.ogg` → `HTTP 200 (58739B)`; `baritone c2.ogg` → `HTTP 200 (36160B)`.
+  - Симуляция `CyberBluesBrain` V2.4 (`12 seed × 9 настроений × 48 тактов = 5 184 такта`): `sax_tenor: 576` тактов (`1 037` нот), `sax_baritone: 440` тактов (`803` ноты), вместе с остальными 6 актами; `rangeBad=0`, `drive>0: 0`, `poly=0`, `foLeaks=0`, `badEvents=0`, все пресеты валидны.
+  - Симуляция `BluesBrain` V89.9 (`6 seed × 5 настроений × 36 тактов = 1 080 тактов`): `saxBars: 72` (`195` нот, `65` с меткой `Tenor Sax`, `7` пауз `Breath`); `rangeBad=0`, `drive>0: 0`, `poly=0`, нарушения «одним пальцем»: `0 / 0`.
+  - Симуляция `AmbientBrain` V140.2 (`8 seed × 4 настроения × 48 тактов = 1 536 тактов`): `saxCameoBars: 19` (`107` нот, `labelHits: 19/19`); `rangeBad=0`, `drive>0: 0`, `poly=0`, нарушения «одним пальцем»: `0 / 0`.
+
+### 6.24. Медленная манера Алвина Ли (*Motel Blues* / *Real Life Blues*) в `Blues` и `Cyber Blues` (2027-01-01)
+- **Запрос пользователя:** добавить для `blues` и `cyber_blues` медленную манеру исполнения Алвина Ли в духе *The Bluest Blues*, *Motel Blues* и *Real Life Blues* для спокойного (`calm`) и тёмного (`dark`) настроений.
+- **Что сделано:**
+  1. `src/lib/classic-blues-style.ts` (V1.2):
+     - В `CLASSIC_BLUES_MOODS` впервые добавлено настроение **`dark`** как **`Real Life Blues (Alvin Lee)`** (`shuffleStrength: 0.62`, `leadDrive: 0.44`, `bendBias: 0.84`, `turnaroundRunChance: 0.44`, `preferredLead: 'guitar_shineOn'`, `alvinSlowBurn: true`).
+     - `calm` обновлён до **`Motel Blues (Alvin Lee)`** (`shuffleStrength: 0.54`, больше воздуха в аккомпанементе, `leadDrive: 0.34`, `bendBias: 0.86`, `turnaroundRunChance: 0.36`, `alvinSlowBurn: true`).
+     - `enthusiastic` (`Alvin Lee Drive` — быстрый буги) оставлен без изменений.
+     - Добавлен хелпер **`applyAlvinLeeSlowBurn()`**: строгая одноголосная артикуляция, длинные певучие ноты с широким `bn`/`vb` и тёплым ES-335 кранчем (`0.30..0.48`), равномерный 32-битный хеш `alvinSlowHash`, дозированный 4-нотный прострел (`2.44..2.98` → посадка в долгий `bn` на `3.18`, `duration: 0.76`) раз в 2–4 такта и на turnaround `10–11` с защитой от повтора подряд (`prevTriggered`).
+  2. `src/lib/blues-brain.ts` (V90.0): `applyAlvinLeeSlowBurn()` вызывается в `classicProfile` при `alvinSlowBurn && !isClassicTenorSaxChorus && !isSoloistResting` — квадраты `sax_tenor` и двуручный инвариант «одним пальцем» полностью сохранены.
+  3. `src/lib/cyber-blues-brain.ts` (V2.5): добавлен 9-й акт солиста **`alvin_slow`** (`sb_guitar_shineOn`, тёплый ES-335 кранч `drive: 0.38..0.48`, певучий регистр `MIDI 52–79`, одноголосный, `isCleanSoloAct`) с повышенным весом в `desert` (`calm`/`dreamy`/`contemplative`) и `doom` (`dark`/`gloomy`/`melancholic`/`anxious`), прозрачными подложками (`sb_organ_soft_jazz` / `sb_synth_ambient_pad_lush` / `sb_guitar_clean`) и той же дозированной механикой 4-нотных прострелов.
+- **Проверка:**
+  - `ts.transpileModule`: `3/3` файла, `ERRORS=0`.
+  - Симуляция `BluesBrain` V90.0 (`12 seed × 36 тактов` на настроение):
+    - `calm` (*Motel Blues*): `saxBars: 144`, `alvinBars: 276`, `burstBars: 62`, `consecutiveBursts: 0`, `driveBad: 0`, `melPoly/accPoly/pianoPoly: 0/0/0`.
+    - `dark` (*Real Life Blues*): `saxBars: 144`, `alvinBars: 274`, `burstBars: 74`, `consecutiveBursts: 0`, `driveBad: 0`, `melPoly/accPoly/pianoPoly: 0/0/0`.
+    - `enthusiastic` (*Alvin Lee Drive*): не затронут (`alvinBars: 0`, `melPoly/accPoly/pianoPoly: 0/0/0`).
+  - Симуляция `CyberBluesBrain` V2.5 (`12 seed × 9 настроений × 48 тактов = 5 184 такта`): `alvinBars: 710` (`1 981` нота, `contemplative: 159`, `calm: 153`, `melancholic: 134`, `dreamy: 100`, `anxious: 90`, `dark: 74`), `burstBars: 127`, `consecutiveBursts: 0`, `rangeBad: 0`, `driveBad: 0`, `poly: 0`, `foLeaks: 0`, `badEvents: 0`.
+  - Маршруты `/`, `/aura-groove`, `/hypercube-dashboard` → `HTTP 200`.
+
 ---
 
 ## 7. История изменений спецификации
@@ -442,3 +489,6 @@
 | 2026-12-31 | Cyber Blues V2.3 — драматургия актов солиста и контраст «чистый солист над тёплым перегруженным пэдом» (раздел 6.19): 6 актов (`sb_lead`, `sb_shine`, `clean_shine`, `cs80_lead`, `organ_prog`, `organ_jazz`), равномерный хеш `dramaturgyHash`, зеркальные подложки без грязи, баритон-ограничение органа `38–58` и выравнивание мостов `isBridge`, томовый вдох на `endBar - 1`; проверено на `5 184` тактах + `108` bridge-тактах (`0` ошибок/нарушений). |
 | 2026-12-31 | Dark Trance V2.0 — драматургия актов солиста в чисто электронном характере (раздел 6.20): 6 актов (`acid_lead`, `hypno_synth`, `cs80_voyage`, `cathedral_organ`, `glass_organ`, `cave_pad_lead`), зеркальные пэды/органы, синтезаторная гармония вместо `guitarChords`, 4 электронных баса, трансовый снейр-ролл на переходах, фикс `synth_pluck` → `fosynth`; проверено на `1 152` тактах Dark Trance + `128` тактах не-dark настроений (`0` ошибок/утечек). |
 | 2026-12-31 | Dark Trance V2.1 — электрогитарные аллюзии на роковые корни (раздел 6.21): добавлены акты `shine_echo` (`guitar_shineOn`) и `dark_guitar_lead` (`sb_guitar_muffLead`) с чистыми электронными подложками и басом; баланс `81.6%` электроника / `18.4%` гитары (`0` ошибок и утечек). |
+| 2027-01-01 | Подключена живая скрипка `public/assets/violin-samples` (раздел 6.22): `VIOLIN_SAMPLES` (24 ноты `G2–B5`, 32 чистых MP3, `1.43 МБ`), мягкий смычок + `pan` + дедуп загрузки в `violin-sampler-player.ts`, ленивая загрузка в `harmony-synth-manager.ts`, чередование скрипки и аккордов во всех профилях `ambient`. |
+| 2027-01-01 | Подключены живые саксофоны `sax_tenor` и `sax_baritone` (раздел 6.23): `SaxSamplerPlayer` V1.0, точные хроматические карты `TENOR_SAX_SAMPLES` (`33` полутона, `66` OGG) и `BARITONE_SAX_SAMPLES` (`22` полутона, `44` OGG), ленивая маршрутизация в `MelodySynthManagerV2`, интеграция в `Cyber Blues` V2.4, `Blues` V89.9, `Ambient` V140.2 и `Psybient` V44.6 (`0` ошибок/нарушений). |
+| 2027-01-01 | Добавлена медленная манера Алвина Ли (раздел 6.24): *Motel Blues* (`calm`) и *Real Life Blues* (`dark`, добавлен в `CLASSIC_BLUES_MOODS`) в `classic-blues-style.ts` V1.2 / `blues-brain.ts` V90.0 + акт `alvin_slow` в `cyber-blues-brain.ts` V2.5 (`desert`/`doom`) с воздухом, долгими бендами и дозированными 4-нотными прострелами (`consecutiveBursts: 0`, `0` ошибок/нарушений). |

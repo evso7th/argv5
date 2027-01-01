@@ -85,7 +85,7 @@ const AMBIENT_PROFILES: Record<AmbientStyleId, AmbientStyleProfile> = {
     melodyRelease: 2.6,
     harmonySpiceChance: 0.34,
     harmonySpiceWeight: 0.38,
-    harmonyTimbres: ['guitarChords', 'yamahaChords'],
+    harmonyTimbres: ['guitarChords', 'yamahaChords', 'violin'],
     percStyle: 'horizon_bells',
     bassStyle: 'wright_drone',
     allowSoftHeartbeatKick: false,
@@ -112,7 +112,7 @@ const AMBIENT_PROFILES: Record<AmbientStyleId, AmbientStyleProfile> = {
     melodyRelease: 2.2,
     harmonySpiceChance: 0.38,
     harmonySpiceWeight: 0.40,
-    harmonyTimbres: ['yamahaChords', 'guitarChords'],
+    harmonyTimbres: ['yamahaChords', 'violin', 'guitarChords'],
     percStyle: 'pastoral_pulse',
     bassStyle: 'earth_pulse',
     allowSoftHeartbeatKick: false,
@@ -166,7 +166,7 @@ const AMBIENT_PROFILES: Record<AmbientStyleId, AmbientStyleProfile> = {
     melodyRelease: 2.0,
     harmonySpiceChance: 0.40,
     harmonySpiceWeight: 0.40,
-    harmonyTimbres: ['guitarChords', 'yamahaChords'],
+    harmonyTimbres: ['guitarChords', 'violin', 'yamahaChords'],
     percStyle: 'solar_groove',
     bassStyle: 'solar_glide',
     allowSoftHeartbeatKick: false,
@@ -193,7 +193,7 @@ const AMBIENT_PROFILES: Record<AmbientStyleId, AmbientStyleProfile> = {
     melodyRelease: 2.5,
     harmonySpiceChance: 0.30,
     harmonySpiceWeight: 0.38,
-    harmonyTimbres: ['telecasterChords', 'guitarChords'],
+    harmonyTimbres: ['telecasterChords', 'violin', 'guitarChords'],
     percStyle: 'monolith_poly',
     bassStyle: 'monolith_sub',
     allowSoftHeartbeatKick: true,
@@ -508,7 +508,9 @@ export function renderAmbientHarmonySpice(
 ): { events: FractalEvent[]; timbre: string } | null {
   if (seededRand(seed + epoch, 353) > Math.min(profile.harmonySpiceChance, 0.28)) return null;
 
-  const timbreIdx = calculateMusiNum(Math.floor(epoch / 2), 23, seed, profile.harmonyTimbres.length);
+  let h = (Math.imul((Math.floor(epoch / 2) + 1) | 0, 374761393) + Math.imul(seed | 0, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) | 0;
+  const timbreIdx = ((h ^ (h >>> 16)) >>> 0) % profile.harmonyTimbres.length;
   const timbre = profile.harmonyTimbres[timbreIdx];
   const root = chord.rootNote;
   const isMinor = chord.chordType === 'minor';
@@ -523,15 +525,15 @@ export function renderAmbientHarmonySpice(
       events: [
         {
           type: 'harmony',
-          note: wrapAmbientNote(root + 12 + (barIn2 === 0 ? third : 7), { ...profile, melodyFloor: 58, melodyCeiling: 74 }),
-          time: 1.5,
-          duration: 1.8,
-          weight: clamp(profile.harmonySpiceWeight + tension * 0.05, 0.24, 0.42),
+          note: wrapAmbientNote(root + 12 + (barIn2 === 0 ? third : (epoch % 4 === 3 ? 10 : 7)), { ...profile, melodyFloor: 55, melodyCeiling: 76 }),
+          time: barIn2 === 0 ? 1.0 : 1.5,
+          duration: barIn2 === 0 ? 2.4 : 2.1,
+          weight: clamp(profile.harmonySpiceWeight + tension * 0.08, 0.30, 0.52),
           technique: 'swell' as Technique,
           dynamics: 'p',
           phrasing: 'legato' as Phrasing,
-          pan: 0.36,
-          params: { attack: 0.45, release: 1.1 },
+          pan: barIn2 === 0 ? 0.36 : -0.34,
+          params: { attack: 0.32, release: 1.35 },
         },
       ],
     };

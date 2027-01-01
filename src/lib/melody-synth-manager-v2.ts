@@ -16,6 +16,8 @@ import type { BlackGuitarSampler } from './black-guitar-sampler';
 import type { TelecasterGuitarSampler } from './telecaster-guitar-sampler';
 import type { DarkTelecasterSampler } from './dark-telecaster-sampler';
 import type { CS80GuitarSampler } from './cs80-guitar-sampler';
+import { SaxSamplerPlayer } from './sax-sampler-player';
+import { TENOR_SAX_SAMPLES, BARITONE_SAX_SAMPLES } from './samples';
 
 const isMobileDevice = typeof navigator !== 'undefined' && (
     /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
@@ -33,6 +35,8 @@ export class MelodySynthManagerV2 {
     private blackAcousticSampler: BlackGuitarSampler;
     private darkTelecasterSampler: DarkTelecasterSampler;
     private cs80Sampler: CS80GuitarSampler;
+    private saxTenorSampler: SaxSamplerPlayer | null = null;
+    private saxBaritoneSampler: SaxSamplerPlayer | null = null;
 
     private activePresetName: string = 'none';
     private preamp: GainNode;
@@ -57,6 +61,10 @@ export class MelodySynthManagerV2 {
         this.darkTelecasterSampler = darkTelecasterSampler;
         this.cs80Sampler = cs80Sampler;
         this.partName = partName;
+        if (partName === 'melody') {
+            this.saxTenorSampler = new SaxSamplerPlayer(audioContext, destination, 'tenor', TENOR_SAX_SAMPLES);
+            this.saxBaritoneSampler = new SaxSamplerPlayer(audioContext, destination, 'baritone', BARITONE_SAX_SAMPLES);
+        }
 
         this.preamp = this.audioContext.createGain();
         // #ЗАЧЕМ: Тонкая настройка начальной громкости.
@@ -160,7 +168,7 @@ export class MelodySynthManagerV2 {
         });
         
         let finalHint = instrumentHint;
-        const samplers = ['blackAcoustic', 'telecaster', 'darkTelecaster', 'cs80'];
+        const samplers = ['blackAcoustic', 'telecaster', 'darkTelecaster', 'cs80', 'sax_tenor', 'sax_baritone'];
         
         if (finalHint && finalHint !== this.activePresetName && !this.isChangingInstrument) {
             // Если хинт - конкретный сэмплер, переключаем мгновенно. 
@@ -181,6 +189,14 @@ export class MelodySynthManagerV2 {
         // --- SAMPLER ROUTING ---
         if (currentActive === 'cs80') {
             this.cs80Sampler.schedule(notesToPlay, barStartTime, tempo);
+            return;
+        }
+        if (currentActive === 'sax_tenor' && this.saxTenorSampler) {
+            this.saxTenorSampler.schedule(notesToPlay, barStartTime, tempo);
+            return;
+        }
+        if (currentActive === 'sax_baritone' && this.saxBaritoneSampler) {
+            this.saxBaritoneSampler.schedule(notesToPlay, barStartTime, tempo);
             return;
         }
         if (currentActive === 'blackAcoustic') {
@@ -219,9 +235,15 @@ export class MelodySynthManagerV2 {
        if (instrumentName === this.activePresetName) return;
        
        const isBassPart = this.partName === 'bass';
-       const samplers = ['blackAcoustic', 'telecaster', 'darkTelecaster', 'cs80'];
+       const samplers = ['blackAcoustic', 'telecaster', 'darkTelecaster', 'cs80', 'sax_tenor', 'sax_baritone'];
        
        if (samplers.includes(instrumentName)) {
+           if (instrumentName === 'sax_tenor' && this.saxTenorSampler && !this.saxTenorSampler.isInitialized) {
+               void this.saxTenorSampler.load();
+           }
+           if (instrumentName === 'sax_baritone' && this.saxBaritoneSampler && !this.saxBaritoneSampler.isInitialized) {
+               void this.saxBaritoneSampler.load();
+           }
            // Если это сэмплер, гасим синт и переключаем флаг
            if (this.synth) {
                const old = this.synth;
@@ -249,6 +271,8 @@ export class MelodySynthManagerV2 {
         this.blackAcousticSampler.stopAll();
         this.darkTelecasterSampler.stopAll();
         this.cs80Sampler.stopAll();
+        this.saxTenorSampler?.stopAll();
+        this.saxBaritoneSampler?.stopAll();
     }
 
     public stop() { this.allNotesOff(); }
@@ -262,6 +286,8 @@ export class MelodySynthManagerV2 {
             this.synth.dispose();
             this.synth = null;
         }
+        this.saxTenorSampler?.dispose();
+        this.saxBaritoneSampler?.dispose();
         this.preamp.disconnect();
     }
 }

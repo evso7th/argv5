@@ -1,6 +1,9 @@
 /**
- * @fileOverview Psybient Brain V44.5 — "Density Optimization".
- * #ЗАЧЕМ: ПЛАН №17.26. Повышение плотности аккомпанемента для мобильных до 65%.
+ * @fileOverview Psybient Brain V44.6 — "Density Optimization + Sax Sampler Whitelist".
+ * #ЧТО: Повышение плотности аккомпанемента для мобильных до 65% и добавление `sax_tenor` / `sax_baritone`
+ *       в список допустимых сэмплерных мелодий `PLAYABLE_MELODY_SAMPLERS`.
+ * #ЗАЧЕМ: Чтобы саксофонные сэмплы, выбранные через семантический резолвер Наследия, не подменялись дефолтным тембром.
+ * #ЭФФЕКТ: Совместимость `psybient` с новыми живыми саксофонными сэмплерами.
  */
 
 import type {
@@ -42,7 +45,7 @@ import {
 } from './psybient-styles';
 import { UNIFIED_V2_REGISTRY } from './presets-v2';
 
-const PLAYABLE_MELODY_SAMPLERS = new Set(['blackAcoustic', 'telecaster', 'darkTelecaster', 'cs80']);
+const PLAYABLE_MELODY_SAMPLERS = new Set(['blackAcoustic', 'telecaster', 'darkTelecaster', 'cs80', 'sax_tenor', 'sax_baritone']);
 const YELLO_MINOR_PCS = [0, 2, 3, 5, 7, 10];
 const YELLO_MAJOR_PCS = [0, 2, 4, 7, 9];
 

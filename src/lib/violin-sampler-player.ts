@@ -2,10 +2,18 @@ import type { Note } from "@/types/music";
 import { vault } from './audio-cache';
 
 /**
- * #ЗАЧЕМ: Сэмплер скрипки V5.0 — "Timing Resiliency".
- * #ЧТО: Устранение RangeError при планировании в прошлом.
+ * @fileOverview Violin Sampler Player V5.1 — "Expressive Bowing & Lazy Load Safety".
+ * #ЧТО:
+ *   - Добавлена дедупликация загрузки (`loadingPromises`), чтобы параллельные вызовы
+ *     `loadInstrument('violin', VIOLIN_SAMPLES)` не качали файлы дважды.
+ *   - Добавлена мягкая смычковая огибающая: `params.attack` (по умолчанию `0.08s`, до `0.85s`)
+ *     и `params.release` (по умолчанию `1.2s`), а также длинный хвост до `7.5s`.
+ *   - Поддержка `pan` через `StereoPannerNode` (если задан) с полной очисткой узлов в `cleanup()`.
+ *   - Добавлен `cancelScheduledValues(now)` в `setPreampGain` и `setVolume`.
+ * #ЗАЧЕМ: Сделать звучание реальных скрипичных сэмплов из `public/assets/violin-samples`
+ *         певучим и органичным в `ambient` (без резкой 5мс атаки).
+ * #ЭФФЕКТ: Мягкое вступление смычка, живые velocity-слои, стерео-посадка в гармонии и отсутствие утечек.
  */
-
 type VelocitySample = {
     velocity: number;
     file: string;
@@ -19,6 +27,7 @@ export class ViolinSamplerPlayer {
     private audioContext: AudioContext;
     private outputNode: GainNode;
     private instruments = new Map<string, SamplerInstrument>();
+    private loadingPromises = new Map<string, Promise<boolean>>();
     public isInitialized = false;
     private preamp: GainNode;
     private hpf: BiquadFilterNode;
@@ -29,17 +38,15 @@ export class ViolinSamplerPlayer {
         this.audioContext = audioContext;
         this.outputNode = this.audioContext.createGain();
         this.preamp = this.audioContext.createGain();
-        this.preamp.gain.value = 0.0725; 
-
+        this.preamp.gain.value = 0.0725;
         this.hpf = this.audioContext.createBiquadFilter();
         this.hpf.type = 'highpass';
         this.hpf.frequency.value = 150;
-
         this.preamp.connect(this.hpf);
         this.hpf.connect(this.outputNode);
         this.outputNode.connect(destination);
     }
-    
+
     private enforceSamplerQuota(maxAllowed = 24) {
         while (this.activeSources.size >= maxAllowed) {
             const oldest = this.activeSources.values().next().value;
@@ -59,81 +66,108 @@ export class ViolinSamplerPlayer {
 
     public setPreampGain(gain: number) {
         if (isFinite(gain)) {
-            this.preamp.gain.setTargetAtTime(gain, this.audioContext.currentTime, 0.02);
+            const now = this.audioContext.currentTime;
+            this.preamp.gain.cancelScheduledValues(now);
+            this.preamp.gain.setTargetAtTime(gain, now, 0.02);
         }
     }
 
     public setVolume(volume: number) {
         if (!isFinite(volume)) return;
-        this.outputNode.gain.setTargetAtTime(volume, this.audioContext.currentTime, 0.01);
+        const now = this.audioContext.currentTime;
+        this.outputNode.gain.cancelScheduledValues(now);
+        this.outputNode.gain.setTargetAtTime(volume, now, 0.01);
     }
 
     async loadInstrument(instrumentName: string, sampleMap: Record<string, VelocitySample[]>): Promise<boolean> {
         if (this.instruments.has(instrumentName)) {
             return true;
         }
+        const existingPromise = this.loadingPromises.get(instrumentName);
+        if (existingPromise) return existingPromise;
 
-        try {
-            const loadedBuffers = new Map<number, { velocity: number; buffer: AudioBuffer }[]>();
-            
-            const loadPromises = Object.entries(sampleMap).flatMap(([noteStr, samples]) => {
-                const midi = this.noteToMidi(noteStr);
-                if (midi === null) return [];
-                if (!loadedBuffers.has(midi)) loadedBuffers.set(midi, []);
-                
-                return samples.map(async (sample) => {
-                    try {
-                        const arrayBuffer = await vault.fetch(sample.file);
-                        const audioBuffer = await this.audioContext.decodeAudioData(arrayBuffer.slice(0));
-                        loadedBuffers.get(midi)!.push({ velocity: sample.velocity, buffer: audioBuffer });
-                    } catch (error) {}
+        const promise = (async () => {
+            try {
+                const loadedBuffers = new Map<number, { velocity: number; buffer: AudioBuffer }[]>();
+                const loadPromises = Object.entries(sampleMap).flatMap(([noteStr, samples]) => {
+                    const midi = this.noteToMidi(noteStr);
+                    if (midi === null) return [];
+                    if (!loadedBuffers.has(midi)) loadedBuffers.set(midi, []);
+
+                    return samples.map(async (sample) => {
+                        try {
+                            const arrayBuffer = await vault.fetch(sample.file);
+                            const audioBuffer = await this.audioContext.decodeAudioData(arrayBuffer.slice(0));
+                            loadedBuffers.get(midi)!.push({ velocity: sample.velocity, buffer: audioBuffer });
+                        } catch (error) {}
+                    });
                 });
-            });
+                await Promise.all(loadPromises);
+                for (const [midi, samples] of loadedBuffers.entries()) {
+                    if (samples.length === 0) loadedBuffers.delete(midi);
+                    else samples.sort((a, b) => a.velocity - b.velocity);
+                }
+                if (loadedBuffers.size === 0) return false;
+                this.instruments.set(instrumentName, { buffers: loadedBuffers });
+                this.isInitialized = true;
+                return true;
+            } catch (error) {
+                return false;
+            } finally {
+                this.loadingPromises.delete(instrumentName);
+            }
+        })();
 
-            await Promise.all(loadPromises);
-            for (const samples of loadedBuffers.values()) samples.sort((a, b) => a.velocity - b.velocity);
-            this.instruments.set(instrumentName, { buffers: loadedBuffers });
-            this.isInitialized = true;
-            return true;
-        } catch (error) {
-            return false;
-        }
+        this.loadingPromises.set(instrumentName, promise);
+        return promise;
     }
-    
-    public schedule(notes: Note[], time: number) {
+
+    public schedule(notes: (Note & { params?: any })[], time: number) {
         const instrument = this.instruments.get('violin');
         if (!this.isInitialized || !instrument) return;
 
         notes.forEach(note => {
             const { buffer, midi: sampleMidi } = this.findBestSample(instrument, note.midi, note.velocity);
             if (!buffer) return;
-
             const now = this.audioContext.currentTime;
             const playTime = Math.max(time + note.time, now + 0.005);
-            
+
             const velocity = note.velocity ?? 0.7;
-            const duration = note.duration || 1.0;
-
+            const duration = Math.max(0.25, note.duration || 1.0);
             if (!isFinite(velocity) || !isFinite(note.midi) || !isFinite(sampleMidi)) return;
-            this.enforceSamplerQuota();
 
+            this.enforceSamplerQuota();
             const source = this.audioContext.createBufferSource();
             source.buffer = buffer;
             const gainNode = this.audioContext.createGain();
-            
+            let panNode: StereoPannerNode | null = null;
+
             const playbackRate = Math.pow(2, (note.midi - sampleMidi) / 12);
             if (!isFinite(playbackRate)) return;
 
-            gainNode.gain.setValueAtTime(0, playTime);
-            gainNode.gain.linearRampToValueAtTime(velocity, playTime + 0.005);
+            const rawAttack = Number(note.params?.attack);
+            const attack = isFinite(rawAttack) ? Math.max(0.02, Math.min(0.85, rawAttack)) : 0.08;
+            const rawRelease = Number(note.params?.release);
+            const release = isFinite(rawRelease) ? Math.max(0.25, Math.min(2.2, rawRelease)) : 1.2;
+
+            gainNode.gain.setValueAtTime(0.0001, playTime);
+            gainNode.gain.linearRampToValueAtTime(Math.max(0.001, velocity), playTime + attack);
 
             source.connect(gainNode);
-            gainNode.connect(this.preamp);
+            if (typeof note.pan === 'number' && isFinite(note.pan) && this.audioContext.createStereoPanner) {
+                panNode = this.audioContext.createStereoPanner();
+                panNode.pan.setValueAtTime(Math.max(-1, Math.min(1, note.pan)), playTime);
+                gainNode.connect(panNode);
+                panNode.connect(this.preamp);
+            } else {
+                gainNode.connect(this.preamp);
+            }
 
             source.playbackRate.value = playbackRate;
-
-            const stopTime = playTime + 6.0;
-            gainNode.gain.setTargetAtTime(0.0001, playTime + duration, 1.2); 
+            const releaseStart = playTime + Math.max(duration, attack + 0.1);
+            const tail = Math.min(7.5, Math.max(duration, attack + 0.1) + release * 3.5 + 0.4);
+            const stopTime = playTime + tail;
+            gainNode.gain.setTargetAtTime(0.0001, releaseStart, release * 0.55);
 
             source.start(playTime);
             source.stop(stopTime);
@@ -144,6 +178,9 @@ export class ViolinSamplerPlayer {
                 source.onended = null;
                 try { source.disconnect(); } catch (e) {}
                 try { gainNode.disconnect(); } catch (e) {}
+                if (panNode) {
+                    try { panNode.disconnect(); } catch (e) {}
+                }
             };
             this.activeSources.add(source);
             this.activeCleanups.set(source, cleanup);
@@ -154,17 +191,17 @@ export class ViolinSamplerPlayer {
     private findBestSample(instrument: SamplerInstrument, targetMidi: number, targetVelocity: number = 0.7): { buffer: AudioBuffer | null, midi: number } {
         const availableMidiNotes = Array.from(instrument.buffers.keys());
         if (availableMidiNotes.length === 0) return { buffer: null, midi: targetMidi };
-        const closestMidi = availableMidiNotes.reduce((prev, curr) => 
+        const closestMidi = availableMidiNotes.reduce((prev, curr) =>
             Math.abs(curr - targetMidi) < Math.abs(prev - targetMidi) ? curr : prev
         );
         const velocityLayers = instrument.buffers.get(closestMidi);
         if (!velocityLayers || velocityLayers.length === 0) return { buffer: null, midi: closestMidi };
-        let bestSample = velocityLayers.find(sample => sample.velocity >= targetVelocity) || velocityLayers[velocityLayers.length - 1];
+        const bestSample = velocityLayers.find(sample => sample.velocity >= targetVelocity) || velocityLayers[velocityLayers.length - 1];
         return { buffer: bestSample.buffer, midi: closestMidi };
     }
 
     private noteToMidi(note: string): number | null {
-        const match = note.match(/([A-G])([#b]?)(-?\d+)/);
+        const match = note.match(/([A-G])([#b]?)(-?d+)/);
         if (!match) return null;
         const noteName = `${match[1].toUpperCase()}${match[2]}`;
         const octave = parseInt(match[3], 10);
@@ -185,5 +222,10 @@ export class ViolinSamplerPlayer {
         });
     }
 
-    public dispose() { this.stopAll(); this.preamp.disconnect(); this.hpf.disconnect(); this.outputNode.disconnect(); }
+    public dispose() {
+        this.stopAll();
+        this.preamp.disconnect();
+        this.hpf.disconnect();
+        this.outputNode.disconnect();
+    }
 }

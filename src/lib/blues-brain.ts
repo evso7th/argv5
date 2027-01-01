@@ -12,7 +12,13 @@
  *   - В `classicProfile` `instrumentOverrides.melody` теперь удерживается и на коротких паузах солиста,
  *     исключая постоянное переключение/пересоздание графа `guitar_shineOn` ↔ `organ_soft_jazz`.
  *   - В `rippleLongNote` исключена нарезка `accompaniment` и `pianoAccompaniment`.
- * #ЭФФЕКТ: Плавное, прозрачное звучание Cafe's Blues без заиканий и нагромождения аккордов.
+ *   - V89.9: В `classicProfile` добавлена по-квадратная ротация солиста на `sax_tenor` (каждый 3-й
+ *     12-тактовый квадрат): строго одноголосные ноты в диапазоне тенора (`MIDI 48–74`), легато
+ *     (`duration ×1.22`), мягкая атака трости (`attack: 0.06`, `release: 0.65`, `drive: 0`).
+ *   - V90.0: Подключена медленная манера Алвина Ли (`applyAlvinLeeSlowBurn`) для `calm`
+ *     (*Motel Blues*) и нового классического `dark` (*Real Life Blues*): воздух, долгие бенды
+ *     и дозированные 4-нотные прострелы в целевую ноту (не пересекается с квадратами саксофона).
+ * #ЭФФЕКТ: Плавное, прозрачное звучание Cafe's Blues с живыми саксофонными квадратами и почерком Алвина Ли.
  */
 
 import {
@@ -59,6 +65,7 @@ import {
   isClassicUnisonPeakBar,
   isClassicStopTimeBar,
   applyStopTimeGate,
+  applyAlvinLeeSlowBurn,
   renderClassicUnisonLock,
   renderLPianistTurnaround,
 } from './classic-blues-style';
@@ -437,8 +444,14 @@ export class BluesBrain {
     const instrumentOverrides: Partial<InstrumentHints> = {};
 
     // Удерживаем тембр лида в classicProfile даже на короткой паузе солиста, чтобы исключить пересоздание графа.
+    // Каждый 3-й 12-тактовый квадрат солистом становится живой тенор-саксофон (`sax_tenor`).
+    const isClassicTenorSaxChorus = Boolean(
+        classicProfile && hints.melody && ((Math.floor(epoch / 12) + (Math.abs(this.seed) % 3)) % 3 === 1)
+    );
     if (classicProfile && hints.melody) {
-        if (this.currentPreferredInstrument) {
+        if (isClassicTenorSaxChorus) {
+            instrumentOverrides.melody = 'sax_tenor';
+        } else if (this.currentPreferredInstrument) {
             instrumentOverrides.melody = resolveSemanticTimbre(this.currentPreferredInstrument, tension, 'melody', 'blues');
         } else {
             instrumentOverrides.melody = classicProfile.preferredLead;
@@ -658,12 +671,53 @@ export class BluesBrain {
         });
     }
 
-    const finalEvents = (classicProfile && isStopTime) ? applyStopTimeGate(events, 2.85) : events;
+    const gatedEvents = (classicProfile && isStopTime) ? applyStopTimeGate(events, 2.85) : events;
+    let finalEvents = gatedEvents;
+    if (isClassicTenorSaxChorus) {
+        const bestSaxBySlot = new Map<number, FractalEvent>();
+        const nonMelody: FractalEvent[] = [];
+        for (const e of gatedEvents) {
+            if (e.type !== 'melody') {
+                nonMelody.push(e);
+                continue;
+            }
+            let note = Math.round(e.note);
+            while (note < 48) note += 12;
+            while (note > 74) note -= 12;
+            const shaped: FractalEvent = {
+                ...e,
+                note,
+                duration: Math.min(4.2, Math.max(0.35, (e.duration || 0.5) * 1.22)),
+                phrasing: 'legato' as Phrasing,
+                params: { ...(e.params || {}), attack: 0.06, release: 0.65, drive: 0 }
+            };
+            const slot = Math.round(shaped.time * 10);
+            const prev = bestSaxBySlot.get(slot);
+            if (!prev || (shaped.weight ?? 0) > (prev.weight ?? 0)) {
+                bestSaxBySlot.set(slot, shaped);
+            }
+        }
+        finalEvents = [...nonMelody, ...Array.from(bestSaxBySlot.values()).sort((a, b) => a.time - b.time)];
+    } else if (classicProfile?.alvinSlowBurn && !isSoloistResting) {
+        finalEvents = applyAlvinLeeSlowBurn(
+            gatedEvents,
+            resChord,
+            epoch,
+            tension,
+            this.currentTransposition,
+            (n) => this.wrapMelody(n),
+            classicProfile,
+            this.seed
+        );
+    }
     finalEvents.forEach(e => { if (!e.params) e.params = {}; e.params.tension = tension; });
+    const melodyAxiomLabel = isSoloistResting
+        ? 'Breath'
+        : (isClassicTenorSaxChorus ? 'Tenor Sax' : (this.currentAxiom.length > 0 ? this.currentTrackName : 'Algo'));
     return {
         events: finalEvents, tension, beautyScore: 0.5, trackName: this.currentTrackName, mutationType: this.state.lastMutationType, newBpm, instrumentOverrides,
-        activeAxioms: { melody: isSoloistResting ? 'Breath' : (this.currentAxiom.length > 0 ? this.currentTrackName : 'Algo'), ensemble: classicProfile ? (isUnisonPeak ? `${classicProfile.label} [Unison]` : (isTurnaroundBar ? `${classicProfile.label} [Turn]` : classicProfile.label)) : 'Shadow Link' },
-        narrative: classicProfile ? `Classic Blues (${classicProfile.label}): ${this.currentTrackName}` : `Blues Evolution: ${this.currentTrackName}`
+        activeAxioms: { melody: melodyAxiomLabel, ensemble: classicProfile ? (isUnisonPeak ? `${classicProfile.label} [Unison]` : (isTurnaroundBar ? `${classicProfile.label} [Turn]` : classicProfile.label)) : 'Shadow Link' },
+        narrative: classicProfile ? `Classic Blues (${classicProfile.label}${isClassicTenorSaxChorus && !isSoloistResting ? ' · Tenor Sax' : ''}): ${this.currentTrackName}` : `Blues Evolution: ${this.currentTrackName}`
     };
   }
 

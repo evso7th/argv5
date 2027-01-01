@@ -1,10 +1,11 @@
 /**
- * @fileOverview Ambient Brain V140.1 — "Psychedelic Prog-Ambient (One-Finger Both Hands)".
+ * @fileOverview Ambient Brain V140.2 — "Psychedelic Prog-Ambient (One-Finger Both Hands + Noir Sax)".
  * #ЧТО: Двуручная игра «одним пальцем» в аккомпанементе (`accompaniment` = левая рука, `pianoAccompaniment` = правая рука)
- *       с отсечением наслоений пэдов и ограничением хвостов релиза.
- * #ЗАЧЕМ: В Ambient пэды со сверхдлинным сустейном и релизом при наслоении аккордов перегружали аудиодвижок.
+ *       с отсечением наслоений пэдов, ограничением хвостов релиза, а также поддержкой `sax_tenor` / `sax_baritone`
+ *       и редкими нуарными камео `sax_tenor` (~25% мини-соло в `dark` / `melancholic` / `contemplative` / `dreamy`).
+ * #ЗАЧЕМ: В Ambient пэды со сверхдлинным сустейном перегружали движок, а редкие живые выходы тенора добавляют дыхание.
  * #ЭФФЕКТ: Не более 1 одновременной ноты на каждой руке, отсутствие двойного нагромождения пэдов поверх Heritage,
- *          плавный релиз мелодии (до `3.2s`) и стабильная работа без заиканий.
+ *          плавный релиз мелодии (до `3.2s`) и органичные одноголосные фразы `sax_tenor` (`MIDI 48–72`, `attack: 0.14`).
  */
 import type {
     FractalEvent,
@@ -45,7 +46,8 @@ import {
     type AmbientStyleProfile
 } from './ambient-styles';
 
-const PLAYABLE_MELODY_SAMPLERS = new Set(['blackAcoustic', 'telecaster', 'darkTelecaster', 'cs80']);
+const PLAYABLE_MELODY_SAMPLERS = new Set(['blackAcoustic', 'telecaster', 'darkTelecaster', 'cs80', 'sax_tenor', 'sax_baritone']);
+const NOIR_SAX_MOODS = new Set<Mood>(['dark', 'melancholic', 'contemplative', 'dreamy']);
 
 export interface AmbientBrainConfig {
     activeAnchorId?: string | null;
@@ -350,11 +352,37 @@ export class AmbientBrain {
             const melodyTimbre = tension > 0.65 ? profile.melodyPeakTimbre : profile.melodyDefaultTimbre;
             let melodyEvents: FractalEvent[] = [];
             if (mischiefKind === 'mini_solo') {
-                instrumentOverrides.melody = profile.melodyDefaultTimbre === 'guitar_muffLead' ? 'guitar_shineOn' : melodyTimbre;
+                const useTenorSaxCameo = NOIR_SAX_MOODS.has(this.mood) && (Math.abs(this.seed + epoch * 13) % 4 === 0);
+                instrumentOverrides.melody = useTenorSaxCameo
+                    ? 'sax_tenor'
+                    : (profile.melodyDefaultTimbre === 'guitar_muffLead' ? 'guitar_shineOn' : melodyTimbre);
                 const cameo = this.tryBuildMasterpieceCameo(epoch, resChord, tension, profile);
                 const solo = cameo || renderAmbientMiniSolo(epoch, resChord, tension, profile, this.seed);
-                mischiefLabel = solo.label;
-                melodyEvents = solo.events;
+                if (useTenorSaxCameo && solo.events.length > 0) {
+                    const bestBySlot = new Map<number, FractalEvent>();
+                    for (const ev of solo.events) {
+                        let note = Math.round(ev.note);
+                        while (note < 48) note += 12;
+                        while (note > 72) note -= 12;
+                        const shaped: FractalEvent = {
+                            ...ev,
+                            note,
+                            duration: Math.min(4.5, Math.max(0.55, (ev.duration || 0.8) * 1.18)),
+                            phrasing: 'legato' as Phrasing,
+                            params: { ...(ev.params || {}), attack: 0.14, release: 1.1, drive: 0 }
+                        };
+                        const slot = Math.round(shaped.time * 10);
+                        const prev = bestBySlot.get(slot);
+                        if (!prev || (shaped.weight ?? 0) > (prev.weight ?? 0)) {
+                            bestBySlot.set(slot, shaped);
+                        }
+                    }
+                    melodyEvents = Array.from(bestBySlot.values()).sort((a, b) => a.time - b.time);
+                    mischiefLabel = `Tenor Sax · ${solo.label}`;
+                } else {
+                    mischiefLabel = solo.label;
+                    melodyEvents = solo.events;
+                }
             } else if (this.currentMelodyAxiom) {
                 const resolved = this.currentMelodyAxiom.preferredInstrument
                     ? resolveSemanticTimbre(this.currentMelodyAxiom.preferredInstrument, tension, 'melody', 'ambient')

@@ -64,7 +64,95 @@ export const PIANO_SAMPLES: Record<string, string> = {
     'B0': '/assets/piano_samples/448565__piano_sust_pedal__b0.ogg',
 };
 
-export const VIOLIN_SAMPLES: Record<string, VelocitySample[]> = {};
+/**
+ * #ЧТО: Заполненная карта сэмплов скрипки VIOLIN_SAMPLES (24 ноты G2–B5, 32 уникальных MP3, ~1.4 МБ).
+ * #ЗАЧЕМ: Подключить реальные сэмплы из public/assets/violin-samples в готовый ViolinSamplerPlayer
+ *         (пропущен только дубль e-5 (1).mp3 и обрезанный 8.1K a-3-lowered.mp3).
+ * #ЭФФЕКТ: Живая многослойная скрипка (velocity-слои gentle/lowered/base/voiced/vibrating/long)
+ *          доступна для слоя harmony в Ambient и других жанрах.
+ */
+export const VIOLIN_SAMPLES: Record<string, VelocitySample[]> = {
+    'G2': [
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-g-2.mp3' },
+    ],
+    'A2': [
+        { velocity: 0.55, file: '/assets/violin-samples/violin-arco-vibrato-single-a-2-lowered.mp3' },
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-a-2.mp3' },
+    ],
+    'B2': [
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-b-2.mp3' },
+    ],
+    'C3': [
+        { velocity: 0.45, file: '/assets/violin-samples/violin-arco-vibrato-single-c-3-gentle.mp3' },
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-c-3.mp3' },
+    ],
+    'D3': [
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-d-3.mp3' },
+        { velocity: 0.95, file: '/assets/violin-samples/violin-arco-vibrato-single-d-3-vibrating.mp3' },
+    ],
+    'E3': [
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-e-3.mp3' },
+    ],
+    'F3': [
+        { velocity: 0.55, file: '/assets/violin-samples/violin-arco-vibrato-single-f-3-lowered.mp3' },
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-f-3.mp3' },
+    ],
+    'G3': [
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-g-3.mp3' },
+    ],
+    'A3': [
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-a-3.mp3' },
+    ],
+    'B3': [
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-b-3.mp3' },
+    ],
+    'C4': [
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-c-4.mp3' },
+        { velocity: 0.95, file: '/assets/violin-samples/violin-arco-vibrato-single-c-4-voiced.mp3' },
+    ],
+    'D4': [
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-d-4.mp3' },
+    ],
+    'E4': [
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-e-4.mp3' },
+    ],
+    'F4': [
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-f-4.mp3' },
+    ],
+    'G4': [
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-g-4.mp3' },
+    ],
+    'A4': [
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-a-4.mp3' },
+    ],
+    'B4': [
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-b-4.mp3' },
+    ],
+    'C5': [
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-c-5.mp3' },
+        { velocity: 0.95, file: '/assets/violin-samples/violin-arco-vibrato-single-c-5-vibrating.mp3' },
+    ],
+    'D5': [
+        { velocity: 0.55, file: '/assets/violin-samples/violin-arco-vibrato-single-d-5-lowered.mp3' },
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-d-5.mp3' },
+    ],
+    'E5': [
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-e-5.mp3' },
+    ],
+    'F5': [
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-f-5.mp3' },
+    ],
+    'G5': [
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-g-5.mp3' },
+    ],
+    'A5': [
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-a-5.mp3' },
+        { velocity: 0.95, file: '/assets/violin-samples/violin-arco-vibrato-single-a-5-long.mp3' },
+    ],
+    'B5': [
+        { velocity: 0.78, file: '/assets/violin-samples/violin-arco-vibrato-single-b-5.mp3' },
+    ],
+};
 export const FLUTE_SAMPLES: Record<string, VelocitySample[]> = {};
 
 export const ACOUSTIC_GUITAR_CHORD_SAMPLES: Record<string, string[]> = {};
@@ -112,3 +200,236 @@ export const ACOUSTIC_GUITAR_SLIDE_SAMPLES: string[] = [
     '/assets/acoustic_guitar_samples/8398_speedy_clean_finger_slide2_delay.mp3',
     '/assets/acoustic_guitar_samples/8399_speedy_clean_finger_slide_delay.mp3'
 ];
+
+/**
+ * #ЧТО: Хроматические карты сэмплов саксофона (MTG Freesound OGG):
+ *   - TENOR_SAX_SAMPLES: 33 полутона G#2–E5 (MIDI 44–76), 2 слоя = 66 OGG (4.0 МБ).
+ *   - BARITONE_SAX_SAMPLES: 22 полутона C2–A3 (MIDI 36–57), 2 лучших слоя = 44 OGG (~1.8 МБ).
+ * #ЗАЧЕМ: Freesound удаляет символ '#' из имён файлов, поэтому привязка к MIDI проверена по ID и букве+октаве.
+ * #ЭФФЕКТ: Точная хроматическая интонация тенора и баритона с ленивой загрузкой по требованию.
+ */
+export const TENOR_SAX_SAMPLES: Record<number, VelocitySample[]> = {
+    44: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359181__mtg__sax-tenor-g2.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359214__mtg__sax-tenor-g2.ogg' },
+    ],
+    45: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359182__mtg__sax-tenor-a2.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359215__mtg__sax-tenor-a2.ogg' },
+    ],
+    46: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359183__mtg__sax-tenor-a2.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359216__mtg__sax-tenor-a2.ogg' },
+    ],
+    47: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359184__mtg__sax-tenor-b2.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359217__mtg__sax-tenor-b2.ogg' },
+    ],
+    48: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359185__mtg__sax-tenor-c3.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359218__mtg__sax-tenor-c3.ogg' },
+    ],
+    49: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359186__mtg__sax-tenor-c3.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359219__mtg__sax-tenor-c3.ogg' },
+    ],
+    50: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359187__mtg__sax-tenor-d3.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359220__mtg__sax-tenor-d3.ogg' },
+    ],
+    51: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359188__mtg__sax-tenor-d3.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359221__mtg__sax-tenor-d3.ogg' },
+    ],
+    52: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359189__mtg__sax-tenor-e3.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359222__mtg__sax-tenor-e3.ogg' },
+    ],
+    53: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359190__mtg__sax-tenor-f3.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359223__mtg__sax-tenor-f3.ogg' },
+    ],
+    54: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359191__mtg__sax-tenor-f3.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359224__mtg__sax-tenor-f3.ogg' },
+    ],
+    55: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359192__mtg__sax-tenor-g3.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359225__mtg__sax-tenor-g3.ogg' },
+    ],
+    56: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359193__mtg__sax-tenor-g3.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359226__mtg__sax-tenor-g3.ogg' },
+    ],
+    57: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359194__mtg__sax-tenor-a3.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359227__mtg__sax-tenor-a3.ogg' },
+    ],
+    58: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359195__mtg__sax-tenor-a3.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359228__mtg__sax-tenor-a3.ogg' },
+    ],
+    59: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359196__mtg__sax-tenor-b3.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359229__mtg__sax-tenor-b3.ogg' },
+    ],
+    60: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359197__mtg__sax-tenor-c4.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359230__mtg__sax-tenor-c4.ogg' },
+    ],
+    61: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359198__mtg__sax-tenor-c4.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359231__mtg__sax-tenor-c4.ogg' },
+    ],
+    62: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359199__mtg__sax-tenor-d4.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359232__mtg__sax-tenor-d4.ogg' },
+    ],
+    63: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359200__mtg__sax-tenor-d4.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359233__mtg__sax-tenor-d4.ogg' },
+    ],
+    64: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359201__mtg__sax-tenor-e4.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359234__mtg__sax-tenor-e4.ogg' },
+    ],
+    65: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359202__mtg__sax-tenor-f4.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359235__mtg__sax-tenor-f4.ogg' },
+    ],
+    66: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359203__mtg__sax-tenor-f4.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359236__mtg__sax-tenor-f4.ogg' },
+    ],
+    67: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359204__mtg__sax-tenor-g4.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359237__mtg__sax-tenor-g4.ogg' },
+    ],
+    68: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359205__mtg__sax-tenor-g4.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359238__mtg__sax-tenor-g4.ogg' },
+    ],
+    69: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359206__mtg__sax-tenor-a4.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359239__mtg__sax-tenor-a4.ogg' },
+    ],
+    70: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359207__mtg__sax-tenor-a4.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359240__mtg__sax-tenor-a4.ogg' },
+    ],
+    71: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359208__mtg__sax-tenor-b4.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359241__mtg__sax-tenor-b4.ogg' },
+    ],
+    72: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359209__mtg__sax-tenor-c5.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359242__mtg__sax-tenor-c5.ogg' },
+    ],
+    73: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359210__mtg__sax-tenor-c5.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359243__mtg__sax-tenor-c5.ogg' },
+    ],
+    74: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359211__mtg__sax-tenor-d5.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359244__mtg__sax-tenor-d5.ogg' },
+    ],
+    75: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359212__mtg__sax-tenor-d5.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359245__mtg__sax-tenor-d5.ogg' },
+    ],
+    76: [
+        { velocity: 0.68, file: '/assets/sax-samples/sax-tenor/359213__mtg__sax-tenor-e5.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-tenor/359246__mtg__sax-tenor-e5.ogg' },
+    ],
+};
+
+export const BARITONE_SAX_SAMPLES: Record<number, VelocitySample[]> = {
+    36: [
+        { velocity: 0.62, file: '/assets/sax-samples/sax-baritone/359964__mtg__sax-baritone-c2.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-baritone/359986__mtg__sax-baritone-c2.ogg' },
+    ],
+    37: [
+        { velocity: 0.62, file: '/assets/sax-samples/sax-baritone/359965__mtg__sax-baritone-c2.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-baritone/359987__mtg__sax-baritone-c2.ogg' },
+    ],
+    38: [
+        { velocity: 0.62, file: '/assets/sax-samples/sax-baritone/359966__mtg__sax-baritone-d2.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-baritone/359988__mtg__sax-baritone-d2.ogg' },
+    ],
+    39: [
+        { velocity: 0.62, file: '/assets/sax-samples/sax-baritone/359967__mtg__sax-baritone-d2.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-baritone/359989__mtg__sax-baritone-d2.ogg' },
+    ],
+    40: [
+        { velocity: 0.62, file: '/assets/sax-samples/sax-baritone/359968__mtg__sax-baritone-e2.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-baritone/359990__mtg__sax-baritone-e2.ogg' },
+    ],
+    41: [
+        { velocity: 0.62, file: '/assets/sax-samples/sax-baritone/359969__mtg__sax-baritone-f2.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-baritone/359991__mtg__sax-baritone-f2.ogg' },
+    ],
+    42: [
+        { velocity: 0.62, file: '/assets/sax-samples/sax-baritone/359970__mtg__sax-baritone-f2.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-baritone/359992__mtg__sax-baritone-f2.ogg' },
+    ],
+    43: [
+        { velocity: 0.62, file: '/assets/sax-samples/sax-baritone/359971__mtg__sax-baritone-g2.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-baritone/359993__mtg__sax-baritone-g2.ogg' },
+    ],
+    44: [
+        { velocity: 0.62, file: '/assets/sax-samples/sax-baritone/359972__mtg__sax-baritone-g2.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-baritone/359994__mtg__sax-baritone-g2.ogg' },
+    ],
+    45: [
+        { velocity: 0.62, file: '/assets/sax-samples/sax-baritone/359973__mtg__sax-baritone-a2.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-baritone/359995__mtg__sax-baritone-a2.ogg' },
+    ],
+    46: [
+        { velocity: 0.62, file: '/assets/sax-samples/sax-baritone/359974__mtg__sax-baritone-a2.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-baritone/359996__mtg__sax-baritone-a2.ogg' },
+    ],
+    47: [
+        { velocity: 0.62, file: '/assets/sax-samples/sax-baritone/359975__mtg__sax-baritone-b2.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-baritone/359997__mtg__sax-baritone-b2.ogg' },
+    ],
+    48: [
+        { velocity: 0.62, file: '/assets/sax-samples/sax-baritone/359976__mtg__sax-baritone-c3.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-baritone/359998__mtg__sax-baritone-c3.ogg' },
+    ],
+    49: [
+        { velocity: 0.62, file: '/assets/sax-samples/sax-baritone/359977__mtg__sax-baritone-c3.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-baritone/359999__mtg__sax-baritone-c3.ogg' },
+    ],
+    50: [
+        { velocity: 0.62, file: '/assets/sax-samples/sax-baritone/359978__mtg__sax-baritone-d3.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-baritone/360000__mtg__sax-baritone-d3.ogg' },
+    ],
+    51: [
+        { velocity: 0.62, file: '/assets/sax-samples/sax-baritone/359979__mtg__sax-baritone-d3.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-baritone/360001__mtg__sax-baritone-d3.ogg' },
+    ],
+    52: [
+        { velocity: 0.62, file: '/assets/sax-samples/sax-baritone/359980__mtg__sax-baritone-e3.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-baritone/360002__mtg__sax-baritone-e3.ogg' },
+    ],
+    53: [
+        { velocity: 0.62, file: '/assets/sax-samples/sax-baritone/359981__mtg__sax-baritone-f3.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-baritone/360003__mtg__sax-baritone-f3.ogg' },
+    ],
+    54: [
+        { velocity: 0.62, file: '/assets/sax-samples/sax-baritone/359982__mtg__sax-baritone-f3.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-baritone/360004__mtg__sax-baritone-f3.ogg' },
+    ],
+    55: [
+        { velocity: 0.62, file: '/assets/sax-samples/sax-baritone/359983__mtg__sax-baritone-g3.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-baritone/360005__mtg__sax-baritone-g3.ogg' },
+    ],
+    56: [
+        { velocity: 0.62, file: '/assets/sax-samples/sax-baritone/359984__mtg__sax-baritone-g3.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-baritone/360006__mtg__sax-baritone-g3.ogg' },
+    ],
+    57: [
+        { velocity: 0.62, file: '/assets/sax-samples/sax-baritone/359985__mtg__sax-baritone-a3.ogg' },
+        { velocity: 0.96, file: '/assets/sax-samples/sax-baritone/360007__mtg__sax-baritone-a3.ogg' },
+    ],
+};
