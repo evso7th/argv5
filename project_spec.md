@@ -490,6 +490,45 @@
   - Гибридная проверка с реальной компактной аксиомой Наследия (`32` такта): `hookBars=20`, `heritageBars=12`, `walkIns=4/8`.
   - Маршруты `/`, `/aura-groove`, `/hypercube-dashboard` → `HTTP 200`.
 
+### 6.26. Устранение постоянного «ширк-ширк» в ударных `Reggae` (V1.1 — Clean Tight Hats, 2027-01-01)
+- **Запрос пользователя:** убрать постоянное шуршание («ширк-ширк»), слышимое только в ударных регги.
+- **Причина (подтверждена замерами `ffprobe`/`ffmpeg`):** `DrumMachine.triggerAttack` проигрывает полную длину сэмпла (до `4.0s`, игнорируя `event.duration`), а в `DRUM_SAMPLE_TRIM` нет обрезки для хай-хэтов. В `reggae-styles.ts` использовались три громких/длинных щёточных и открытых хэта:
+  - `25688__walter_odington__brushed-bell-hat.ogg` (`dur=0.31s`, `active=300ms`, `mean=-5.6dB`, `hi(>3k)=-7.2dB` — на `+20dB` громче рабочего барабана `snare.ogg` `-32.1dB`) — основной off-beat хэт в `space_dub` (`dreamy`).
+  - `closed_hi_hat_ghost.ogg` (`dur=0.73s`, `active=300ms`, `mean=-15.0dB`, `hi(>3k)=-17.5dB`) — 8× на такт в `midnight_roots` (`melancholic`/`gloomy`).
+  - `open_hh_top2.ogg` (`dur=1.15s`, `pk=0.0dB`, `hi-low=+30.4dB`) — звучал 4× каждый такт в `heavy_steppers` (`dark`/`anxious`) с `weight: 0.60–0.72` плюс открытые off-beat акценты в остальных 4 стилях.
+  - Перкуссия `perc-001/005/006/012` проверена и оставлена без изменений — она тёплая/низкочастотная (`hi(>3k)=-37..-51dB`, у `perc-006` `low=-25.2dB`, `hi=-51.4dB`).
+- **Что сделано:**
+  1. `src/lib/reggae-styles.ts` (V1.1 — *Clean Tight Hats*, docblock обновлён):
+     - Во всех 5 профилях `REGGAE_PROFILES` поля `hatClosedSample` и `hatOpenSample` переведены только на короткие сухие 100мс-хэты: `drum_25687__walter_odington__blip-hat` (`dur=0.19s`, `active=100ms` — `space_dub`, `midnight_roots`, `heavy_steppers`) и `drum_25693__walter_odington__hackney-hat-1` (`dur=0.16s`, `active=100ms` — `roots_onedrop`, `rockers_major` и все слоты `hatOpenSample`).
+     - В `renderReggaeDrums()` сняты все флаги `open = true` (включая 4×/такт в `heavy_steppers`) и смягчены уровни хэтов (`0.38–0.48` на слабых долях, `0.24–0.26` на сильных).
+     - Правка локализована строго в `src/lib/reggae-styles.ts`; `drum-machine.ts` и остальные жанры не затронуты.
+- **Проверка:**
+  - `ts.transpileModule` (`src/lib/reggae-styles.ts`): `TRANSPILE_ERRORS=0`.
+  - Симуляция `10 настроений × 8 seed × 16 тактов = 1 280 тактов`: `bannedHits=0`, используются только `drum_25693__walter_odington__hackney-hat-1` (`5 120`) и `drum_25687__walter_odington__blip-hat` (`4 608`).
+  - Маршруты `/`, `/aura-groove`, `/hypercube-dashboard` → `HTTP 200`.
+
+### 6.27. `Cyber Blues` V2.7 — больше чистой/акустической гитары и органных соло, меньше фузза (2027-01-01)
+- **Запрос пользователя:** добавить в мелодию `cyber_blues` больше чистой гитары (включая живые акустические сэмплы) и чаще пускать органные соло, снизить избыток гитарного фузза, от которого устают уши.
+- **Что сделано (`src/lib/cyber-blues-brain.ts` V2.7, docblock обновлён):**
+  1. Режиссёр актов солиста (`CyberSoloistAct`) расширен с 9 до **11 актов**: добавлены два живых сэмплерных акта (оба уже инициализированы в `audio-engine-context.tsx` и маршрутизируются в `MelodySynthManagerV2`):
+     - **`acoustic_solo` → `blackAcoustic`** (`193` OGG в `public/assets/acoustic_guitar_samples/black/ord/`, диапазон `MIDI 52–76`, `scale: 1.08`, `drive: 0`, строгая одноголосность, подложка — только `sb_organ_soft_jazz` или `sb_synth_ambient_pad_lush`).
+     - **`tele_clean` → `telecaster`** (`45` OGG в `public/assets/acoustic_guitar_samples/telecaster/`, диапазон `MIDI 52–79`, `scale: 0.98`, `drive: 0`, строгая одноголосность, прозрачная подложка).
+  2. Перебалансированы коридоры `pickNextSoloistAct()`:
+     - Убран повтор `sb_lead` подряд на высоком напряжении (`a !== prevAct`).
+     - Чистая/акустическая гитара и органы (`organ_prog`, `organ_jazz`) стали основой мелодии во всех диапазонах напряжения `T`, а фузз `sb_lead` оставлен редким контрастом.
+     - На чистых гитарных актах и `organ_jazz` бас переводится на чистый `bass_rock_pick` (`drive: 0.12–0.24`).
+  3. Снижены потолки `drive` во избежание усталости ушей: `sb_lead` (`0.42–0.58`), `sb_shine` (`0.36–0.46`), `alvin_slow` (`0.32–0.42`), `clean_shine` (`0.08`), аккомпанемент `sb_guitar_clean` (`0.22–0.44`), мосты (`0.26–0.40`) и `isPeakUnison` (`0.42–0.56`).
+- **Проверка:**
+  - `ts.transpileModule` (`src/lib/cyber-blues-brain.ts`): `TRANSPILE_ERRORS=0`.
+  - Симуляция `10 настроений × 12 seed × 48 тактов = 5 760 тактов`:
+    - **Чистые/акустические гитары `36.9%`** (`telecaster: 756`, `blackAcoustic: 748`, `guitar_shineOn: 624`).
+    - **Органные соло `25.6%`** (`organ: 844`, `organ_soft_jazz: 632`).
+    - **Саксофоны и CS-80 `17.9%`** (`sax_baritone: 480`, `cs80: 292`, `sax_tenor: 260`).
+    - **Тёплый ES-335 кранч `10.9%`** (`sb_shine: 452`, `alvin_slow: 176`).
+    - **Фузз `sb_lead` `8.6%`** (`sb_guitar_muffLead: 496`).
+    - `polyBad=0`, `rangeBad=0`, `driveBad=0`, `badEvents=0`, `maxSbLeadDrive=0.50`, `maxAccDrive=0.44`.
+  - Маршруты `/`, `/aura-groove`, `/hypercube-dashboard` и проверочные сэмплы `black/ord/` и `telecaster/` → `HTTP 200`.
+
 ---
 
 ## 7. История изменений спецификации
@@ -516,3 +555,5 @@
 | 2027-01-01 | Подключены живые саксофоны `sax_tenor` и `sax_baritone` (раздел 6.23): `SaxSamplerPlayer` V1.0, точные хроматические карты `TENOR_SAX_SAMPLES` (`33` полутона, `66` OGG) и `BARITONE_SAX_SAMPLES` (`22` полутона, `44` OGG), ленивая маршрутизация в `MelodySynthManagerV2`, интеграция в `Cyber Blues` V2.4, `Blues` V89.9, `Ambient` V140.2 и `Psybient` V44.6 (`0` ошибок/нарушений). |
 | 2027-01-01 | Добавлена медленная манера Алвина Ли (раздел 6.24): *Motel Blues* (`calm`) и *Real Life Blues* (`dark`, добавлен в `CLASSIC_BLUES_MOODS`) в `classic-blues-style.ts` V1.2 / `blues-brain.ts` V90.0 + акт `alvin_slow` в `cyber-blues-brain.ts` V2.5 (`desert`/`doom`) с воздухом, долгими бендами и дозированными 4-нотными прострелами (`consecutiveBursts: 0`, `0` ошибок/нарушений). |
 | 2027-01-01 | NeuroSpace (`psybient`) переведён в полноценную манеру Yello (раздел 6.25): `psybient-styles.ts` V3.0 (5 Yello-профилей, `stop-drop`, парный пинг-понг пикап, хроматический бас-подход, 6 архетипов хуков, `seededRand`) и `psybient-brain.ts` V45.0 (режиссёр 6 актов включая `sax_tenor`/`sax_baritone`/`cs80`, гибридный движок хуков, строгая одноголосность; `5 184` такта, `0` ошибок/утечек). |
+| 2027-01-01 | Убрано «ширк-ширк» в ударных `Reggae` (раздел 6.26): в `reggae-styles.ts` V1.1 заменены необрезанные щёточные/длинные/открытые хэты (`brushed-bell-hat` `-5.6dB`, `closed_hi_hat_ghost` `0.73s`, `open_hh_top2` `1.15s` 4×/такт в `heavy_steppers`) на сухие 100мс `blip-hat` и `hackney-hat-1`, сняты флаги `open`, смягчены уровни; проверено на `1 280` тактах (`bannedHits=0`, `TRANSPILE_ERRORS=0`, `HTTP 200`). |
+| 2027-01-01 | `Cyber Blues` V2.7 (раздел 6.27): добавлены живые сэмплерные акты `acoustic_solo` (`blackAcoustic`, `193` OGG) и `tele_clean` (`telecaster`, `45` OGG), усилена доля органных соло (`25.6%`) и чистых гитар (`36.9%`), фузз `sb_lead` снижен до `8.6%` (`maxSbLeadDrive=0.50`, `maxAccDrive=0.44`); проверено на `5 760` тактах (`0` ошибок/нарушений, `HTTP 200`). |

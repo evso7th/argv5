@@ -1,8 +1,13 @@
 /**
- * @fileOverview Reggae & Dub Style Profiles V1.0
- * #ЗАЧЕМ: Превращает Reggae из однообразного однонотного skank-лупа в живой,
- *         качающий roots / dub / rockers / steppers, где каждое настроение звучит
- *         по-своему, с настоящими аккордами skank, органным bubble и гармонией.
+ * @fileOverview Reggae & Dub Style Profiles V1.1 — "Clean Tight Hats".
+ * #ЗАЧЕМ: Устранить постоянное «ширк-ширк» в ударных регги — `25688__walter_odington__brushed-bell-hat`
+ *         (`-5.6 dB` RMS, 300мс щёточный свист, громче малого на +20 дБ), длинный `closed_hi_hat_ghost`
+ *         (`0.73s` хвост) и `open_hh_top2` (`1.15s`, до 4 раз/такт в `heavy_steppers`) проигрывались
+ *         в `DrumMachine` целиком без подрезки громкости и длительности.
+ * #ЧТО: Во всех 5 профилях `reggae` щёточный/длинный/открытый хэты заменены на короткие сухие 100мс
+ *       `25687__walter_odington__blip-hat` и `25693__walter_odington__hackney-hat-1`; в `heavy_steppers`
+ *       снят постоянный 4×/такт открытый хэт и сбалансированы уровни слабых долей (`0.38–0.48`).
+ * #ЭФФЕКТ: Чистый, сухой и качающий регги-грув во всех настроениях без навязчивого «ширк-ширк».
  *
  * Расклад по 5 активным настроениям:
  * - calm        -> Roots One-Drop (Bob Marley / Dennis Brown) — тёплый One-Drop, чистый skank + organ bubble
@@ -79,7 +84,7 @@ const REGGAE_PROFILES: Record<ReggaeStyleId, ReggaeStyleProfile> = {
     altKickSample: 'drum_kick_soft',
     snareSample: 'drum_snare',
     hatClosedSample: 'drum_25693__walter_odington__hackney-hat-1',
-    hatOpenSample: 'drum_open_hh_top2',
+    hatOpenSample: 'drum_25693__walter_odington__hackney-hat-1',
     allowStopTime: false,
     stopTimeThreshold: 0.95,
     swingTicks: 0.14,
@@ -106,8 +111,8 @@ const REGGAE_PROFILES: Record<ReggaeStyleId, ReggaeStyleProfile> = {
     kickSample: 'drum_kick_soft',
     altKickSample: 'drum_kick_reverb',
     snareSample: 'drum_snare_off',
-    hatClosedSample: 'drum_25688__walter_odington__brushed-bell-hat',
-    hatOpenSample: 'drum_open_hh_top2',
+    hatClosedSample: 'drum_25687__walter_odington__blip-hat',
+    hatOpenSample: 'drum_25693__walter_odington__hackney-hat-1',
     allowStopTime: true,
     stopTimeThreshold: 0.72,
     swingTicks: 0.12,
@@ -135,7 +140,7 @@ const REGGAE_PROFILES: Record<ReggaeStyleId, ReggaeStyleProfile> = {
     altKickSample: 'drum_kick_pd20',
     snareSample: 'drum_snare',
     hatClosedSample: 'drum_25693__walter_odington__hackney-hat-1',
-    hatOpenSample: 'drum_open_hh_top2',
+    hatOpenSample: 'drum_25693__walter_odington__hackney-hat-1',
     allowStopTime: false,
     stopTimeThreshold: 0.95,
     swingTicks: 0.16,
@@ -162,8 +167,8 @@ const REGGAE_PROFILES: Record<ReggaeStyleId, ReggaeStyleProfile> = {
     kickSample: 'drum_kick_reso',
     altKickSample: 'drum_kick_pd23',
     snareSample: 'drum_snare_off',
-    hatClosedSample: 'drum_closed_hi_hat_ghost',
-    hatOpenSample: 'drum_open_hh_top2',
+    hatClosedSample: 'drum_25687__walter_odington__blip-hat',
+    hatOpenSample: 'drum_25693__walter_odington__hackney-hat-1',
     allowStopTime: true,
     stopTimeThreshold: 0.74,
     swingTicks: 0.12,
@@ -191,7 +196,7 @@ const REGGAE_PROFILES: Record<ReggaeStyleId, ReggaeStyleProfile> = {
     altKickSample: 'drum_foundry_quality',
     snareSample: 'drum_snare_off',
     hatClosedSample: 'drum_25687__walter_odington__blip-hat',
-    hatOpenSample: 'drum_open_hh_top2',
+    hatOpenSample: 'drum_25693__walter_odington__hackney-hat-1',
     allowStopTime: true,
     stopTimeThreshold: 0.62,
     swingTicks: 0.08,
@@ -308,7 +313,7 @@ export function renderReggaeDrums(
     if (tension > 0.55) pushSnare(3, 0.38, 'drum_snare_ghost_note');
     [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].forEach((t, i) => {
       const isOff = i % 2 === 1;
-      pushHat(t + (isOff ? swingBeat : 0), isOff ? 0.50 : 0.30, isOff && i === 7 && tension > 0.45, isOff ? 0.22 : -0.22);
+      pushHat(t + (isOff ? swingBeat : 0), isOff ? 0.44 : 0.24, false, isOff ? 0.22 : -0.22);
     });
   } else if (profile.drumStyle === 'space_dub') {
     pushKick(6, 1.06, barIn4 % 2 === 1);
@@ -319,7 +324,7 @@ export function renderReggaeDrums(
       pushSnare(9, 0.30, 'drum_snare_ghost_note');
     }
     [1.5, 4.5, 7.5, 10.5].forEach((t, i) => {
-      pushHat(t + swingBeat, 0.44, i === 3 && tension > 0.48, i % 2 ? 0.30 : -0.30);
+      pushHat(t + swingBeat, 0.38, false, i % 2 ? 0.30 : -0.30);
     });
   } else if (profile.drumStyle === 'rockers') {
     [0, 6].forEach(t => pushKick(t, 1.14));
@@ -329,7 +334,7 @@ export function renderReggaeDrums(
     if (tension > 0.65) pushSnare(6, 0.54, 'drum_snare_ghost_note');
     [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].forEach((t, i) => {
       const isOff = i % 2 === 1;
-      pushHat(t + (isOff ? swingBeat : 0), isOff ? 0.58 : 0.32, isOff && (i === 3 || i === 7), isOff ? 0.24 : -0.24);
+      pushHat(t + (isOff ? swingBeat : 0), isOff ? 0.48 : 0.26, false, isOff ? 0.24 : -0.24);
     });
   } else if (profile.drumStyle === 'rubadub') {
     [0, 6].forEach(t => pushKick(t, 1.12));
@@ -337,15 +342,15 @@ export function renderReggaeDrums(
     if (barIn4 === 3) pushSnare(10.5, 0.50, 'drum_snare_ghost_note');
     [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5].forEach((t, i) => {
       const isOff = i % 2 === 1;
-      pushHat(t + (isOff ? swingBeat : 0), isOff ? 0.52 : 0.28, isOff && tension > 0.52 && i === 5, isOff ? 0.26 : -0.26);
+      pushHat(t + (isOff ? swingBeat : 0), isOff ? 0.44 : 0.24, false, isOff ? 0.26 : -0.26);
     });
   } else {
-    // Heavy Steppers (dark): железная 4x4 саундсистемная бочка + сухой snare_off
+    // Heavy Steppers (dark): железная 4x4 саундсистемная бочка + сухой snare_off и короткий закрытый хэт
     [0, 3, 6, 9].forEach(t => pushKick(t, t === 0 || t === 6 ? 1.24 : 1.10, t === 9 && barIn4 === 3));
     pushSnare(6, 1.02);
     if (tension > 0.58) pushSnare(9, 0.64, 'drum_snare_ghost_note');
-    [1.5, 4.5, 7.5, 10.5].forEach((t, i) => pushHat(t + swingBeat, 0.60 + tension * 0.12, true, i % 2 ? 0.28 : -0.28));
-    [0, 3, 6, 9].forEach((t, i) => pushHat(t, 0.30, false, i % 2 ? -0.22 : 0.22));
+    [1.5, 4.5, 7.5, 10.5].forEach((t, i) => pushHat(t + swingBeat, 0.42 + tension * 0.08, false, i % 2 ? 0.28 : -0.28));
+    [0, 3, 6, 9].forEach((t, i) => pushHat(t, 0.24, false, i % 2 ? -0.22 : 0.22));
   }
 
   // Живая ямайская/дабовая перкуссия: перки, тьюбы, коубелл и колокольчики (все из BLUES_KIT_CORE)
