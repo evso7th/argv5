@@ -1,9 +1,14 @@
 /**
- * @fileOverview Psybient Brain V44.6 — "Density Optimization + Sax Sampler Whitelist".
- * #ЧТО: Повышение плотности аккомпанемента для мобильных до 65% и добавление `sax_tenor` / `sax_baritone`
- *       в список допустимых сэмплерных мелодий `PLAYABLE_MELODY_SAMPLERS`.
- * #ЗАЧЕМ: Чтобы саксофонные сэмплы, выбранные через семантический резолвер Наследия, не подменялись дефолтным тембром.
- * #ЭФФЕКТ: Совместимость `psybient` с новыми живыми саксофонными сэмплерами.
+ * @fileOverview Psybient Brain V45.0 — "Yello Act Director + Hybrid Hook Engine".
+ * #ЧТО: Полноценный перевод Neurospace в кинематографичный электро-нуар в духе Yello:
+ *       - Режиссёр 6 солирующих актов (`YelloSoloistAct`: `synth`, `cs80`, `sax_tenor`, `sax_baritone`,
+ *         `ep_rhodes`, чистый `guitar_shineOn`) блоками по 8 / 12 тактов с равномерным `yelloHash`.
+ *       - Гибридный движок хуков: чётные 4-тактовые фразы играют 6 фирменных архетипов Yello,
+ *         нечётные — квантованные в лад Yello аксиомы Наследия (полный ансамбль из 7 партий сохраняется).
+ *       - Строгая одноголосная артикуляция, точные диапазоны саксофонов (`48–74` / `40–57`), `drive: 0`
+ *         на саксофонах/CS-80/Rhodes, кинематографичные паузы `air break` на `barIn8 === 7` и стерео-SFX.
+ * #ЗАЧЕМ: Чтобы Neurospace с включённым Наследием не размывался, а стабильно звучал как упругий трек Yello.
+ * #ЭФФЕКТ: Узнаваемый грув, цепкие хуки, контрастные тембры (включая живые саксофоны) и чистый воздух в миксе.
  */
 
 import type {
@@ -48,6 +53,49 @@ import { UNIFIED_V2_REGISTRY } from './presets-v2';
 const PLAYABLE_MELODY_SAMPLERS = new Set(['blackAcoustic', 'telecaster', 'darkTelecaster', 'cs80', 'sax_tenor', 'sax_baritone']);
 const YELLO_MINOR_PCS = [0, 2, 3, 5, 7, 10];
 const YELLO_MAJOR_PCS = [0, 2, 4, 7, 9];
+
+type YelloSoloistAct =
+    | 'yello_synth_hook'
+    | 'yello_cs80_noir'
+    | 'yello_sax_tenor'
+    | 'yello_sax_baritone'
+    | 'yello_rhodes_spy'
+    | 'yello_twang_guitar';
+
+const YELLO_ACT_PRESET: Record<YelloSoloistAct, string> = {
+    yello_synth_hook: 'synth',
+    yello_cs80_noir: 'cs80',
+    yello_sax_tenor: 'sax_tenor',
+    yello_sax_baritone: 'sax_baritone',
+    yello_rhodes_spy: 'ep_rhodes',
+    yello_twang_guitar: 'guitar_shineOn',
+};
+
+const YELLO_ACT_WEIGHT_SCALE: Record<YelloSoloistAct, number> = {
+    yello_synth_hook: 0.96,
+    yello_cs80_noir: 1.14,
+    yello_sax_tenor: 1.06,
+    yello_sax_baritone: 1.12,
+    yello_rhodes_spy: 0.94,
+    yello_twang_guitar: 0.90,
+};
+
+const YELLO_ACT_LABELS: Record<YelloSoloistAct, string> = {
+    yello_synth_hook: 'Synth Hook',
+    yello_cs80_noir: 'CS-80 Noir',
+    yello_sax_tenor: 'Tenor Sax',
+    yello_sax_baritone: 'Baritone Sax',
+    yello_rhodes_spy: 'Spy Rhodes',
+    yello_twang_guitar: 'Noir Twang',
+};
+
+function yelloHash(a: number, b: number, c: number, mod: number): number {
+    if (mod <= 0) return 0;
+    let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(c | 0, 2147483647)) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177) | 0;
+    h = (h ^ (h >>> 16)) >>> 0;
+    return h % mod;
+}
 
 function snapSemitoneToYelloScale(semitone: number, chordType?: string): number {
     const allowed = chordType === 'major' ? YELLO_MAJOR_PCS : YELLO_MINOR_PCS;
@@ -106,6 +154,8 @@ export class PsybientBrain {
     private soloistBusyUntilBar: number = -1;
     private currentMutationType: string = 'none';
     private sessionAxiomHistory: string[] = [];
+    private currentActState: { act: YelloSoloistAct; startBar: number; endBar: number; index: number } | null = null;
+    private actCounter: number = 0;
 
     private readonly MELODY_CEILING = 71;
 
@@ -232,9 +282,60 @@ export class PsybientBrain {
                 }
             }
         }
-        this.currentTrackName = 'Neurospace Journey';
+        this.currentTrackName = 'Yello Neurospace';
         this.soloistBusyUntilBar = epoch + 4;
         return undefined;
+    }
+
+    private pickNextYelloAct(epoch: number, styleId: string, prevAct: YelloSoloistAct | null): YelloSoloistAct {
+        let pool: YelloSoloistAct[];
+        switch (styleId) {
+            case 'cbl_suduaya':
+                pool = ['yello_cs80_noir', 'yello_sax_tenor', 'yello_rhodes_spy', 'yello_synth_hook', 'yello_twang_guitar'];
+                break;
+            case 'zero_cult':
+                pool = ['yello_sax_tenor', 'yello_twang_guitar', 'yello_cs80_noir', 'yello_sax_baritone', 'yello_rhodes_spy'];
+                break;
+            case 'deepchord_fluxion':
+                pool = ['yello_rhodes_spy', 'yello_sax_baritone', 'yello_sax_tenor', 'yello_cs80_noir', 'yello_twang_guitar'];
+                break;
+            case 'claro_detroit':
+                pool = ['yello_synth_hook', 'yello_cs80_noir', 'yello_sax_tenor', 'yello_rhodes_spy', 'yello_synth_hook'];
+                break;
+            default:
+                pool = ['yello_sax_baritone', 'yello_synth_hook', 'yello_cs80_noir', 'yello_sax_tenor', 'yello_twang_guitar'];
+                break;
+        }
+        const filtered = prevAct ? pool.filter(a => a !== prevAct) : pool;
+        const finalPool = filtered.length > 0 ? filtered : pool;
+        return finalPool[yelloHash(this.seed, epoch + 1, this.actCounter * 31 + finalPool.length, finalPool.length)];
+    }
+
+    private ensureYelloAct(epoch: number, styleId: string): YelloSoloistAct {
+        const cur = this.currentActState;
+        const shouldInit = !cur;
+        const shouldRotate = cur && epoch % 4 === 0 && epoch >= cur.endBar;
+        if (shouldInit || shouldRotate) {
+            const act = this.pickNextYelloAct(epoch, styleId, cur ? cur.act : null);
+            const blockBars = yelloHash(this.seed + 19, epoch, this.actCounter + 1, 2) === 0 ? 8 : 12;
+            this.currentActState = { act, startBar: epoch, endBar: epoch + blockBars, index: this.actCounter };
+            this.actCounter++;
+        }
+        return this.currentActState!.act;
+    }
+
+    private wrapYelloActNote(midi: number, act: YelloSoloistAct): number {
+        let v = Math.round(Number.isFinite(midi) ? midi : 60);
+        const [minN, maxN] = act === 'yello_sax_baritone'
+            ? [40, 57]
+            : act === 'yello_sax_tenor'
+                ? [48, 74]
+                : act === 'yello_rhodes_spy'
+                    ? [52, 76]
+                    : [54, 79];
+        while (v < minN) v += 12;
+        while (v > maxN) v -= 12;
+        return v;
     }
 
     public generateBar(epoch: number, currentChord: GhostChord, navInfo: NavigationInfo, dna: SuiteDNA, hints: InstrumentHints): any {
@@ -300,6 +401,16 @@ export class PsybientBrain {
             }
         }
 
+        const activeAct = this.ensureYelloAct(epoch, profile.id);
+        const barIn8 = ((epoch % 8) + 8) % 8;
+        const isAirBreak = barIn8 === 7 && tension < 0.62;
+
+        if (hints.accompaniment && isAirBreak) {
+            // Пауза-«провал» Yello: оставляем только воздух и первый тихий аккорд/стэб
+            const trimmed = accompEvents.filter(e => e.type !== 'accompaniment' || e.time < 1.25);
+            accompEvents = trimmed;
+        }
+
         events.push(...accompEvents);
 
         if (hints.bass) {
@@ -323,22 +434,73 @@ export class PsybientBrain {
         }
 
         if (hints.melody) {
-            const fallbackTimbre = tension > 0.68 ? profile.melodyPeakTimbre : profile.melodyDefaultTimbre;
-            const rawMelodyTimbre = this.currentPreferredInstrument || fallbackTimbre;
-            const resolvedTimbre = resolveSemanticTimbre(rawMelodyTimbre, tension, 'melody', 'psybient');
-            instrumentOverrides.melody = (PLAYABLE_MELODY_SAMPLERS.has(resolvedTimbre) || resolvedTimbre in UNIFIED_V2_REGISTRY)
-                ? resolvedTimbre
-                : fallbackTimbre;
+            const actTimbre = YELLO_ACT_PRESET[activeAct];
+            instrumentOverrides.melody = (PLAYABLE_MELODY_SAMPLERS.has(actTimbre) || actTimbre in UNIFIED_V2_REGISTRY)
+                ? actTimbre
+                : profile.melodyDefaultTimbre;
 
-            const melodyEvents = this.currentAxiom?.length > 0
+            // Гибридный движок хуков: чётные 4-тактовые фразы (или баритон/синт) играют фирменный Yello-хук,
+            // нечётные аккуратно вплетают квантованные в лад Yello аксиомы Наследия.
+            const phraseIdx = Math.floor(epoch / 4);
+            const preferYelloHook = (phraseIdx % 2 === 0) || activeAct === 'yello_sax_baritone' || activeAct === 'yello_synth_hook';
+            const heritageMelody = (!preferYelloHook && this.currentAxiom?.length > 0)
                 ? this.renderHeritageLayer(resChord, epoch, this.currentAxiom, 'melody', tension, mosaicBar, profile)
                 : [];
+            const rawMelodyEvents = heritageMelody.length > 0
+                ? heritageMelody
+                : renderPsybientFallbackMelody(epoch, resChord, tension, profile, this.seed);
 
-            if (melodyEvents.length > 0) {
-                events.push(...melodyEvents);
-            } else {
-                events.push(...renderPsybientFallbackMelody(epoch, resChord, tension, profile, this.seed));
+            // Строгая одноголосная артикуляция, точный диапазон акта и тембровая калибровка без грязи.
+            const weightScale = YELLO_ACT_WEIGHT_SCALE[activeAct];
+            const bestBySlot = new Map<number, FractalEvent>();
+            for (const ev of rawMelodyEvents) {
+                const note = this.wrapYelloActNote(ev.note, activeAct);
+                const slot = Math.round(ev.time * 10);
+                const baseWeight = (ev.weight ?? 0.85) * weightScale;
+                const weight = Math.max(0.45, Math.min(1.06, baseWeight));
+                let duration = ev.duration ?? 0.5;
+                let phrasing: Phrasing = (ev.phrasing || 'legato') as Phrasing;
+                const params: Record<string, any> = { ...(ev.params || {}), tension, yelloAct: activeAct };
+
+                if (activeAct === 'yello_sax_tenor') {
+                    duration = Math.max(0.40, Math.min(3.4, duration * 1.20));
+                    phrasing = 'legato';
+                    params.attack = 0.06;
+                    params.release = 0.65;
+                    params.drive = 0;
+                } else if (activeAct === 'yello_sax_baritone') {
+                    duration = Math.max(0.32, Math.min(2.6, duration * 0.96));
+                    phrasing = 'legato';
+                    params.attack = 0.07;
+                    params.release = 0.58;
+                    params.drive = 0;
+                } else if (activeAct === 'yello_cs80_noir') {
+                    duration = Math.max(0.45, Math.min(3.6, duration * 1.30));
+                    phrasing = 'legato';
+                    params.drive = 0;
+                } else if (activeAct === 'yello_twang_guitar') {
+                    duration = Math.max(0.28, Math.min(2.8, duration));
+                    params.drive = 0.16;
+                } else if (activeAct === 'yello_rhodes_spy') {
+                    duration = Math.max(0.28, Math.min(2.4, duration * 0.92));
+                    params.attack = 0.012;
+                    params.release = 0.68;
+                    params.drive = 0;
+                } else {
+                    duration = Math.max(0.20, Math.min(1.8, duration * 0.82));
+                    phrasing = 'staccato';
+                    params.attack = 0.008;
+                    params.release = 0.42;
+                    params.drive = 0.10;
+                }
+
+                const shaped: FractalEvent = { ...ev, note, duration, weight, phrasing, params };
+                const prev = bestBySlot.get(slot);
+                if (!prev || (shaped.weight ?? 0) > (prev.weight ?? 0)) {
+                    bestBySlot.set(slot, shaped);
+                }
             }
+            events.push(...Array.from(bestBySlot.values()).sort((a, b) => a.time - b.time));
         }
 
         if (hints.harmony) {
@@ -351,12 +513,14 @@ export class PsybientBrain {
 
         events.push(...this.renderAtmosphericEvents(epoch, tension));
 
+        const actLabel = YELLO_ACT_LABELS[activeAct];
         return {
             events,
             tension,
             trackName: this.currentTrackName,
             newBpm,
-            activeAxioms: { ensemble: profile.label },
+            activeAxioms: { ensemble: profile.label, melody: actLabel },
+            narrative: `Yello Neurospace (${profile.label} · ${actLabel}): ${this.currentTrackName}`,
             instrumentOverrides
         };
     }
@@ -411,27 +575,30 @@ export class PsybientBrain {
 
     private renderAtmosphericEvents(epoch: number, tension: number): FractalEvent[] {
         const events: FractalEvent[] = [];
-        
-        if (this.random.next() < 0.24) {
+        const panSign = epoch % 2 === 0 ? -1 : 1;
+
+        if (this.random.next() < 0.34) {
             events.push({
-                type: 'sfx' as any, note: 60, time: this.random.next() * 3, duration: 2.2, weight: 0.60, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
+                type: 'sfx' as any, note: 60, time: this.random.next() * 3, duration: 2.0, weight: 0.62, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
+                pan: panSign * 0.45,
                 params: { rules: { categories: [
-                    { name: 'wood', weight: 0.28 },
-                    { name: 'bongo', weight: 0.26 },
-                    { name: 'glass', weight: 0.22 },
-                    { name: 'texture', weight: 0.16 },
-                    { name: 'laser', weight: 0.05 },
-                    { name: 'voice', weight: 0.03 }
+                    { name: 'wood', weight: 0.30 },
+                    { name: 'bongo', weight: 0.24 },
+                    { name: 'glass', weight: 0.18 },
+                    { name: 'texture', weight: 0.14 },
+                    { name: 'laser', weight: 0.08 },
+                    { name: 'voice', weight: 0.06 }
                 ] } }
             });
         }
 
-        if (epoch % 2 === 0 && this.random.next() < 0.52) {
+        if (epoch % 2 === 0 && this.random.next() < 0.48) {
             events.push({
-                type: 'sparkles' as any, note: 60, time: this.random.next() * 3.5, duration: 3.2, weight: 0.62, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato'
+                type: 'sparkles' as any, note: 60, time: this.random.next() * 3.5, duration: 2.8, weight: 0.58, technique: 'hit' as Technique, dynamics: 'p', phrasing: 'legato',
+                pan: -panSign * 0.35
             });
         }
-        
+
         return events;
     }
 

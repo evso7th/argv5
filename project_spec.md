@@ -467,6 +467,29 @@
   - Симуляция `CyberBluesBrain` V2.5 (`12 seed × 9 настроений × 48 тактов = 5 184 такта`): `alvinBars: 710` (`1 981` нота, `contemplative: 159`, `calm: 153`, `melancholic: 134`, `dreamy: 100`, `anxious: 90`, `dark: 74`), `burstBars: 127`, `consecutiveBursts: 0`, `rangeBad: 0`, `driveBad: 0`, `poly: 0`, `foLeaks: 0`, `badEvents: 0`.
   - Маршруты `/`, `/aura-groove`, `/hypercube-dashboard` → `HTTP 200`.
 
+### 6.25. Перевод NeuroSpace (`psybient`) в полноценную манеру Yello (V3.0 / V45.0, 2027-01-01)
+- **Запрос пользователя:** довести NeuroSpace (`psybient`) до выразительной, узнаваемой манеры Yello.
+- **Что сделано:**
+  1. `src/lib/psybient-styles.ts` (V3.0 — *Full Yello Electro-Noir Theatre*):
+     - Обновлены все 5 стилевых профилей под Yello-палитру с живыми саксофонами (`sax_tenor`, `sax_baritone`), `cs80`, `ep_rhodes`, `synth` и чистым `guitar_shineOn` (убран фузз `guitar_muffLead` в `kalya_monolake`):
+       * `dreamy` → `Yello Velvet (Stella)`, `melancholic`/`gloomy` → `Yello Midnight Noir`, `calm`/`contemplative` → `Yello Way Down Spy`, `joyful`/`enthusiastic` → `Yello The Race Bounce`, `dark`/`anxious`/`epic` → `Yello Rubberbandman`.
+     - В ударных добавлен **`isStopDrop`** на `barIn8 === 3` (`tension >= 0.45`), расширено `air break` (`barIn8 === 7`), кластеризующийся `calculateMusiNum` на `loadedTubes` / `loadedPerc` / `timbreIdx` заменён на равномерный `seededRand`, добавлен парный пинг-понг пикап `cowbell + tube` в конце 4-го такта.
+     - Бас сжат до упругого октавного слэпа (`release: 0.19`) с **хроматическим подходом `iv: 11`** на `tick 11.2` каждого 4-го такта.
+     - Аккорд-стэбы ускорены и очищены (`attack: 0.006`, `release: 0.24 + echoIdx * 0.12`, пинг-понг `pan: -0.55 / +0.58 / -0.35`, сдвиг `anchorTick` `[1.5, 4.5, 7.5]`).
+     - К 4 архетипам 4-тактовых Yello-хуков добавлены ещё 2 (*Oh Yeah Punch* и *The Race Engine* — итого **6 архетипов**).
+  2. `src/lib/psybient-brain.ts` (V45.0 — *Yello Act Director + Hybrid Hook Engine*):
+     - Добавлен детерминированный режиссёр **6 солирующих актов** (`YelloSoloistAct`: `yello_synth_hook`, `yello_cs80_noir`, `yello_sax_tenor`, `yello_sax_baritone`, `yello_rhodes_spy`, `yello_twang_guitar`) блоками по 8 / 12 тактов на равномерном `yelloHash` без повторов подряд.
+     - Гибридный движок хуков: чётные 4-тактовые фразы (а также `yello_sax_baritone` и `yello_synth_hook`) играют фирменные Yello-хуки, нечётные аккуратно вплетают квантованные в лад Yello аксиомы Наследия.
+     - Строгая одноголосная артикуляция, точные диапазоны (`sax_tenor 48–74`, `sax_baritone 40–57`, `ep_rhodes 52–76`, `cs80/synth/twang 54–79`), `drive: 0` на саксофонах/`cs80`/`ep_rhodes`, сдержанный `drive: 0.16` на `guitar_shineOn`, подрезка хвостов аккомпанемента на `air break` (`barIn8 === 7`) и панорамированная перкуссионная пунктуация `sfx`/`sparkles`.
+- **Проверка:**
+  - `ts.transpileModule`: `2/2` файла, `ERRORS=0`.
+  - Симуляция (`12 seed × 9 настроений × 48 тактов = 5 184 такта`):
+    - Распределение всех 6 актов: `sax_tenor: 1 180`, `cs80: 1 072`, `guitar_shineOn: 840`, `synth: 816`, `ep_rhodes: 664`, `sax_baritone: 612`.
+    - `emptyMelodyBars: 0`, `melPoly: 0`, `rangeBad: 0`, `driveBad: 0`, `muffLeaks: 0`, `badEvents: 0`.
+    - `airBreakBars: 324`, `stopDropBars: 540`, `chromaticWalkIns: 216`.
+  - Гибридная проверка с реальной компактной аксиомой Наследия (`32` такта): `hookBars=20`, `heritageBars=12`, `walkIns=4/8`.
+  - Маршруты `/`, `/aura-groove`, `/hypercube-dashboard` → `HTTP 200`.
+
 ---
 
 ## 7. История изменений спецификации
@@ -492,3 +515,4 @@
 | 2027-01-01 | Подключена живая скрипка `public/assets/violin-samples` (раздел 6.22): `VIOLIN_SAMPLES` (24 ноты `G2–B5`, 32 чистых MP3, `1.43 МБ`), мягкий смычок + `pan` + дедуп загрузки в `violin-sampler-player.ts`, ленивая загрузка в `harmony-synth-manager.ts`, чередование скрипки и аккордов во всех профилях `ambient`. |
 | 2027-01-01 | Подключены живые саксофоны `sax_tenor` и `sax_baritone` (раздел 6.23): `SaxSamplerPlayer` V1.0, точные хроматические карты `TENOR_SAX_SAMPLES` (`33` полутона, `66` OGG) и `BARITONE_SAX_SAMPLES` (`22` полутона, `44` OGG), ленивая маршрутизация в `MelodySynthManagerV2`, интеграция в `Cyber Blues` V2.4, `Blues` V89.9, `Ambient` V140.2 и `Psybient` V44.6 (`0` ошибок/нарушений). |
 | 2027-01-01 | Добавлена медленная манера Алвина Ли (раздел 6.24): *Motel Blues* (`calm`) и *Real Life Blues* (`dark`, добавлен в `CLASSIC_BLUES_MOODS`) в `classic-blues-style.ts` V1.2 / `blues-brain.ts` V90.0 + акт `alvin_slow` в `cyber-blues-brain.ts` V2.5 (`desert`/`doom`) с воздухом, долгими бендами и дозированными 4-нотными прострелами (`consecutiveBursts: 0`, `0` ошибок/нарушений). |
+| 2027-01-01 | NeuroSpace (`psybient`) переведён в полноценную манеру Yello (раздел 6.25): `psybient-styles.ts` V3.0 (5 Yello-профилей, `stop-drop`, парный пинг-понг пикап, хроматический бас-подход, 6 архетипов хуков, `seededRand`) и `psybient-brain.ts` V45.0 (режиссёр 6 актов включая `sax_tenor`/`sax_baritone`/`cs80`, гибридный движок хуков, строгая одноголосность; `5 184` такта, `0` ошибок/утечек). |

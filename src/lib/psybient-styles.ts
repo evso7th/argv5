@@ -1,9 +1,13 @@
 /**
- * @fileOverview Psybient / Neurospace Style Profiles V2.0 — "Way Down Electro-Groove".
- * #ЗАЧЕМ: Переводит Нейроспейс в кинематографичный, упругий и просторный электро-грув
- *         в духе Yello — "Way Down" (Point, 2020): чёткий синкопированный грув вместо
- *         ровного 4x4, резинистый бас с паузами, хлёсткие аналоговые стэбы с эхом,
- *         пузырящиеся арпеджио, стерео-перкуссия и воздух между нотами.
+ * @fileOverview Psybient / Neurospace Style Profiles V3.0 — "Full Yello Electro-Noir Theatre".
+ * #ЧТО: Переводит Нейроспейс в полноценный кинематографичный электро-нуар в духе Yello
+ *       (*Way Down*, *Oh Yeah*, *The Race*, *Rubberbandman*, *Stella*):
+ *       - Живые профили под настроения с `sax_tenor`, `sax_baritone`, `cs80`, `ep_rhodes`, `synth` и чистым `guitar_shineOn` (без `guitar_muffLead`).
+ *       - Пружинистый октавный электро-бас с коротким релизом и хроматическими подходами на развороте 4-го такта.
+ *       - Хлёсткие сухие стэбы с пинг-понг эхом, паузы-«провалы» (`air break` / `stop-drop`) и стерео-перкуссия Бориса Бланка.
+ *       - 6 фирменных 4-тактовых архетипов Yello-хуков и равномерный хеш `seededRand` (вместо кластеризации `calculateMusiNum`).
+ * #ЗАЧЕМ: Сделать Нейроспейс мгновенно узнаваемым, остроумным, упругим и дышащим — как настоящий трек Yello.
+ * #ЭФФЕКТ: Чёткий грув с воздухом, цепкие хуки, контрастные тембры и живая стерео-перкуссия без каши.
  */
 
 import type { FractalEvent, GhostChord, Mood } from '@/types/music';
@@ -49,133 +53,133 @@ const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(ma
 const STYLE_PROFILES: Record<PsybientStyleId, PsybientStyleProfile> = {
   cbl_suduaya: {
     id: 'cbl_suduaya',
-    label: 'Way Down Velvet',
+    label: 'Yello Velvet (Stella)',
     melodyCeiling: 79,
     melodyFloor: 50,
-    accompKeepProb: 0.68,
-    accompBarChance: 0.84,
-    monoCollapseChance: 0.25,
-    harmonyChance: 0.40,
-    harmonyWeight: 0.44,
+    accompKeepProb: 0.62,
+    accompBarChance: 0.80,
+    monoCollapseChance: 0.30,
+    harmonyChance: 0.38,
+    harmonyWeight: 0.42,
     harmonyTimbres: ['ep_rhodes', 'guitarChords', 'synth_ambient_pad_lush'],
-    melodyDefaultTimbre: 'synth',
-    melodyPeakTimbre: 'guitar_shineOn',
-    melodyAttack: 0.015,
-    melodyRelease: 1.1,
+    melodyDefaultTimbre: 'cs80',
+    melodyPeakTimbre: 'sax_tenor',
+    melodyAttack: 0.014,
+    melodyRelease: 1.05,
     bassStyle: 'dub_pulse',
     drumStyle: 'soft_dub',
     kickSample: 'drum_kick_reso',
     altKickSample: 'drum_kick_pd20',
     hatClosedSample: 'drum_25693__walter_odington__hackney-hat-1',
     hatOpenSample: 'drum_open_hh_top2',
-    dubStabChance: 0.78,
-    arpDensity: 0.78,
+    dubStabChance: 0.85,
+    arpDensity: 0.74,
     mutationPool: ['none'],
-    swingTicks: 0.14,
+    swingTicks: 0.16,
   },
   zero_cult: {
     id: 'zero_cult',
-    label: 'Way Down Midnight',
+    label: 'Yello Midnight Noir',
     melodyCeiling: 76,
     melodyFloor: 48,
-    accompKeepProb: 0.66,
-    accompBarChance: 0.82,
-    monoCollapseChance: 0.30,
-    harmonyChance: 0.42,
-    harmonyWeight: 0.46,
+    accompKeepProb: 0.60,
+    accompBarChance: 0.78,
+    monoCollapseChance: 0.32,
+    harmonyChance: 0.40,
+    harmonyWeight: 0.44,
     harmonyTimbres: ['ep_rhodes', 'guitarChords', 'violin'],
-    melodyDefaultTimbre: 'guitar_shineOn',
+    melodyDefaultTimbre: 'sax_tenor',
     melodyPeakTimbre: 'guitar_shineOn',
     melodyAttack: 0.012,
-    melodyRelease: 1.25,
+    melodyRelease: 1.15,
     bassStyle: 'melodic_prog',
     drumStyle: 'prog_dub',
     kickSample: 'drum_kick_reso',
     altKickSample: 'drum_kick_pd20',
     hatClosedSample: 'drum_closed_hi_hat_ghost',
     hatOpenSample: 'drum_open_hh_top2',
-    dubStabChance: 0.80,
-    arpDensity: 0.72,
+    dubStabChance: 0.86,
+    arpDensity: 0.68,
     mutationPool: ['none'],
-    swingTicks: 0.12,
+    swingTicks: 0.16,
   },
   deepchord_fluxion: {
     id: 'deepchord_fluxion',
-    label: 'Way Down Noir',
+    label: 'Yello Way Down Spy',
     melodyCeiling: 74,
     melodyFloor: 46,
-    accompKeepProb: 0.62,
-    accompBarChance: 0.80,
-    monoCollapseChance: 0.25,
-    harmonyChance: 0.42,
-    harmonyWeight: 0.44,
+    accompKeepProb: 0.56,
+    accompBarChance: 0.76,
+    monoCollapseChance: 0.28,
+    harmonyChance: 0.40,
+    harmonyWeight: 0.42,
     harmonyTimbres: ['ep_rhodes', 'guitarChords', 'organ_soft_jazz'],
     melodyDefaultTimbre: 'ep_rhodes',
-    melodyPeakTimbre: 'synth',
-    melodyAttack: 0.018,
-    melodyRelease: 1.2,
+    melodyPeakTimbre: 'sax_baritone',
+    melodyAttack: 0.016,
+    melodyRelease: 1.05,
     bassStyle: 'deep_sub',
     drumStyle: 'dub_techno',
     kickSample: 'drum_kick_reso',
     altKickSample: 'drum_kick_quality',
     hatClosedSample: 'drum_25688__walter_odington__brushed-bell-hat',
     hatOpenSample: 'drum_open_hh_top2',
-    dubStabChance: 0.88,
-    arpDensity: 0.68,
+    dubStabChance: 0.90,
+    arpDensity: 0.64,
     mutationPool: ['none'],
-    swingTicks: 0.16,
+    swingTicks: 0.18,
   },
   claro_detroit: {
     id: 'claro_detroit',
-    label: 'Way Down Bounce',
+    label: 'Yello The Race Bounce',
     melodyCeiling: 79,
     melodyFloor: 52,
-    accompKeepProb: 0.72,
-    accompBarChance: 0.88,
-    monoCollapseChance: 0.20,
-    harmonyChance: 0.40,
-    harmonyWeight: 0.44,
+    accompKeepProb: 0.66,
+    accompBarChance: 0.84,
+    monoCollapseChance: 0.25,
+    harmonyChance: 0.36,
+    harmonyWeight: 0.42,
     harmonyTimbres: ['ep_rhodes', 'guitarChords', 'synth'],
     melodyDefaultTimbre: 'synth',
-    melodyPeakTimbre: 'ep_rhodes',
-    melodyAttack: 0.010,
-    melodyRelease: 0.85,
+    melodyPeakTimbre: 'cs80',
+    melodyAttack: 0.008,
+    melodyRelease: 0.72,
     bassStyle: 'detroit_bounce',
     drumStyle: 'detroit_dub',
     kickSample: 'drum_kick_reso',
     altKickSample: 'drum_kick_pd23',
     hatClosedSample: 'drum_25693__walter_odington__hackney-hat-1',
     hatOpenSample: 'drum_open_hh_top2',
-    dubStabChance: 0.85,
-    arpDensity: 0.84,
+    dubStabChance: 0.90,
+    arpDensity: 0.80,
     mutationPool: ['none'],
-    swingTicks: 0.16,
+    swingTicks: 0.20,
   },
   kalya_monolake: {
     id: 'kalya_monolake',
-    label: 'Way Down Shadow',
+    label: 'Yello Rubberbandman',
     melodyCeiling: 76,
     melodyFloor: 46,
-    accompKeepProb: 0.60,
-    accompBarChance: 0.78,
-    monoCollapseChance: 0.35,
-    harmonyChance: 0.38,
-    harmonyWeight: 0.46,
+    accompKeepProb: 0.56,
+    accompBarChance: 0.74,
+    monoCollapseChance: 0.38,
+    harmonyChance: 0.36,
+    harmonyWeight: 0.44,
     harmonyTimbres: ['violin', 'guitarChords', 'ep_rhodes'],
-    melodyDefaultTimbre: 'synth',
-    melodyPeakTimbre: 'guitar_muffLead',
-    melodyAttack: 0.010,
-    melodyRelease: 0.95,
+    melodyDefaultTimbre: 'sax_baritone',
+    melodyPeakTimbre: 'synth',
+    melodyAttack: 0.009,
+    melodyRelease: 0.82,
     bassStyle: 'kalya_sub',
     drumStyle: 'kalya_monolake',
     kickSample: 'drum_kick_reso',
     altKickSample: 'drum_kick_quality',
     hatClosedSample: 'drum_25687__walter_odington__blip-hat',
     hatOpenSample: 'drum_25688__walter_odington__brushed-bell-hat',
-    dubStabChance: 0.75,
-    arpDensity: 0.66,
+    dubStabChance: 0.84,
+    arpDensity: 0.62,
     mutationPool: ['none'],
-    swingTicks: 0.10,
+    swingTicks: 0.14,
   },
 };
 
@@ -278,27 +282,34 @@ export function renderPsybientDrums(
     });
   };
 
-  const isAirBreak = barIn8 === 7 && tension < 0.58;
+  const isAirBreak = barIn8 === 7 && tension < 0.62;
+  const isStopDrop = barIn8 === 3 && tension >= 0.45;
 
   if (isAirBreak) {
-    // Кинематографичный «провал» перед новой фразой — только воздух, хэт и стерео-перкуссия.
-    pushSnare(6, 0.52, 'drum_snare_off');
-    [1.5, 4.5, 7.5, 10.5].forEach((t, i) => pushHat(t + (i % 2 ? swingBeat : 0), 0.34, i === 3, i % 2 ? 0.32 : -0.32));
+    // Кинематографичный «провал» перед новой фразой — только воздух, сухой бэкбит и стерео-перкуссия Бориса Бланка.
+    pushSnare(6, 0.56, 'drum_snare_off');
+    [1.5, 4.5, 7.5, 10.5].forEach((t, i) => pushHat(t + (i % 2 ? swingBeat : 0), 0.36, i === 3, i % 2 ? 0.38 : -0.38));
+  } else if (isStopDrop) {
+    // Фирменный Yello stop-drop на 4-м такте: бочка обрывается на 3-й доле, оставляя резкий удар и пикап в новый квадрат.
+    pushKick(0, 1.04);
+    pushSnare(3, 0.66 + tension * 0.14, 'drum_snare_off');
+    pushSnare(9, 0.78 + tension * 0.12, 'drum_snare');
+    [1.5, 4.5, 7.5].forEach((t, i) => pushHat(t + (i % 2 ? swingBeat : 0), 0.42, i === 2, i % 2 ? 0.34 : -0.34));
   } else if (profile.drumStyle === 'soft_dub') {
-    // Way Down Velvet: пружинистая синкопа вместо ровного 4x4 + скинковый бэкбит
+    // Yello Velvet: пружинистая синкопа вместо ровного 4x4 + скинковый бэкбит
     [0, 7.5].forEach(t => pushKick(t, t === 0 ? 0.98 : 0.84));
     if (barIn4 % 2 === 1 && tension > 0.38) pushKick(4.5, 0.72);
     [3, 9].forEach(t => pushSnare(t, 0.58 + tension * 0.16, t === 3 ? 'drum_snare' : 'drum_snare_off'));
     [1.5, 4.5, 7.5, 10.5].forEach((t, i) => pushHat(t + (i % 2 ? swingBeat : 0), 0.42 + tension * 0.14, i === 3 && tension > 0.45, i % 2 ? 0.28 : -0.28));
   } else if (profile.drumStyle === 'prog_dub') {
-    // Way Down Midnight: ночной электро-шаг с упругим синкопированным пинком
+    // Yello Midnight Noir: ночной электро-шаг с упругим синкопированным пинком
     [0, 4.5, 9].forEach(t => pushKick(t, t === 0 ? 1.02 : 0.86));
     if (barIn4 === 3) pushKick(10.5, 0.68);
     [3, 9].forEach(t => pushSnare(t, 0.66 + tension * 0.18));
     if (barIn4 % 2 === 1) pushSnare(7.5, 0.34, 'drum_snare_ghost_note');
     [1.5, 4.5, 7.5, 10.5].forEach((t, i) => pushHat(t + swingBeat, 0.46 + tension * 0.14, tension > 0.50 && i === 3, i % 2 ? 0.30 : -0.30));
   } else if (profile.drumStyle === 'dub_techno') {
-    // Way Down Noir: лаконичный качающий бэкбит с большим количеством воздуха
+    // Yello Way Down Spy: лаконичный качающий бэкбит с большим количеством воздуха
     [0, 6].forEach(t => pushKick(t, t === 0 ? 0.96 : 0.84));
     if (barIn4 % 2 === 1) pushKick(10.5, 0.72);
     [3, 9].forEach(t => pushSnare(t, 0.56 + tension * 0.14, barIn4 % 2 === 0 ? 'drum_snare_off' : 'drum_snare'));
@@ -309,7 +320,7 @@ export function renderPsybientDrums(
       if (seededRand(seed + epoch, 40 + i) < 0.52) pushHat(t, 0.24, false, i % 2 ? -0.45 : 0.45);
     });
   } else if (profile.drumStyle === 'detroit_dub') {
-    // Way Down Bounce: задорный offbeat-кач (как skanking-пружина Yello)
+    // Yello The Race Bounce: задорный offbeat-кач (как skanking-пружина Yello)
     [0, 4.5, 7.5].forEach(t => pushKick(t, t === 0 ? 1.04 : 0.88));
     if (barIn4 % 2 === 1) pushKick(10.5, 0.76);
     [3, 9].forEach(t => pushSnare(t, 0.72 + tension * 0.16));
@@ -318,7 +329,7 @@ export function renderPsybientDrums(
       pushHat(t + (isOff ? swingBeat : 0), isOff ? 0.54 + tension * 0.12 : 0.26, isOff && (i === 3 || i === 7), isOff ? 0.26 : -0.22);
     });
   } else {
-    // Way Down Shadow: тёмный кинематографичный электро-грув с чётким half-time качем
+    // Yello Rubberbandman: тёмный кинематографичный электро-грув с чётким half-time качем
     [0, 7.5].forEach(t => pushKick(t, t === 0 ? 1.06 : 0.88));
     if (barIn4 % 2 === 1) pushKick(10.5, 0.82);
     pushSnare(6, 0.78 + tension * 0.12);
@@ -328,49 +339,62 @@ export function renderPsybientDrums(
     });
   }
 
-  // Фирменные стерео-щелчки и перкуссионные детали в духе Бориса Бланка (разбросаны L/R, много воздуха)
+  // Фирменные стерео-щелчки и пинг-понг перкуссия Бориса Бланка (равномерный seededRand вместо calculateMusiNum).
   const loadedPerc = ['drum_perc-001', 'drum_perc-002', 'drum_perc-005', 'drum_perc-006', 'drum_perc-009', 'drum_perc-012'];
   const loadedTubes = ['drum_tube-001', 'drum_tube-003', 'drum_tube-004', 'drum_tube-009', 'drum_tube-011', 'drum_tube-014', 'drum_tube-015', 'drum_tube-016', 'drum_tube-019', 'drum_tube-020'];
   const percSlots = [1.5, 4.5, 6.75, 10.5];
   percSlots.forEach((t, i) => {
-    if (seededRand(seed + epoch, 70 + i) < 0.55 + tension * 0.25) {
+    if (seededRand(seed + epoch, 70 + i) < 0.62 + tension * 0.22) {
       const rType = seededRand(seed + epoch, 90 + i);
       let sampleName: string;
       if (rType > 0.78) {
         sampleName = i % 2 === 0 ? 'drum_cymbal_bell1' : 'drum_cymbal_bell2';
-      } else if (rType > 0.34) {
-        sampleName = loadedTubes[calculateMusiNum(epoch + i, 17, seed, loadedTubes.length)];
+      } else if (rType > 0.32) {
+        sampleName = loadedTubes[Math.floor(seededRand(seed + epoch, 140 + i) * loadedTubes.length)];
       } else {
-        sampleName = loadedPerc[calculateMusiNum(epoch + i, 23, seed, loadedPerc.length)];
+        sampleName = loadedPerc[Math.floor(seededRand(seed + epoch, 170 + i) * loadedPerc.length)];
       }
       events.push({
         type: sampleName as any,
         note: 60,
         time: (t + (i % 2 ? swingBeat * 0.5 : 0)) * TICK_TO_BEAT,
-        duration: 0.14,
-        weight: 0.48 + seededRand(seed + epoch, 110 + i) * 0.20,
+        duration: 0.13,
+        weight: 0.50 + seededRand(seed + epoch, 110 + i) * 0.20,
         technique: 'hit' as Technique,
         dynamics: 'mp' as Dynamics,
         phrasing: 'staccato' as Phrasing,
-        pan: i % 2 === 0 ? -0.58 : 0.58,
+        pan: i % 2 === 0 ? -0.62 : 0.62,
       });
     }
   });
 
-  // Игривый сухой акцент cowbell/bell в конце 4-тактовой фразы
-  if (barIn4 === 3 && seededRand(seed + epoch, 131) < 0.72) {
+  // Сухой парный пикап cowbell / tube в конце 4-го такта перед входом нового квадрата
+  if (barIn4 === 3 && seededRand(seed + epoch, 131) < 0.84) {
     const bellSample = barIn8 % 2 === 0 ? 'drum_cowbell' : 'drum_cymbal_bell2';
     events.push({
       type: bellSample as any,
       note: 60,
       time: 9.75 * TICK_TO_BEAT,
-      duration: 0.18,
-      weight: 0.50 + tension * 0.10,
+      duration: 0.15,
+      weight: 0.54 + tension * 0.10,
       technique: 'hit' as Technique,
-      dynamics: 'mp' as Dynamics,
+      dynamics: 'mf' as Dynamics,
       phrasing: 'staccato' as Phrasing,
-      pan: barIn8 >= 4 ? 0.48 : -0.48,
+      pan: barIn8 >= 4 ? 0.54 : -0.54,
     });
+    if (seededRand(seed + epoch, 137) < 0.62) {
+      events.push({
+        type: loadedTubes[Math.floor(seededRand(seed + epoch, 193) * loadedTubes.length)] as any,
+        note: 60,
+        time: 11.25 * TICK_TO_BEAT,
+        duration: 0.13,
+        weight: 0.52,
+        technique: 'hit' as Technique,
+        dynamics: 'mf' as Dynamics,
+        phrasing: 'staccato' as Phrasing,
+        pan: barIn8 >= 4 ? -0.54 : 0.54,
+      });
+    }
   }
 
   return events;
@@ -457,18 +481,27 @@ export function renderPsybientBass(
     ];
   }
 
+  // Хроматический подход на последнем тике 4-го такта — фирменный пружинный разворот Yello обратно в тонику!
+  if (barIn4 === 3) {
+    steps = [
+      ...steps.filter(s => s.t < 10.2),
+      { t: 10.25, iv: turn, d: 0.52, w: 0.88, tech: 'pulse' },
+      { t: 11.2, iv: 11, d: 0.50, w: 0.92, tech: 'pulse' },
+    ];
+  }
+
   return steps.map(s => ({
     type: 'bass',
     note: constrainBass(root + s.iv),
     time: s.t * TICK_TO_BEAT,
-    duration: s.d * TICK_TO_BEAT,
-    weight: clamp(s.w * (0.9 + tension * 0.1), 0.70, 1.12),
+    duration: Math.min(0.95, s.d * 0.82) * TICK_TO_BEAT,
+    weight: clamp(s.w * (0.9 + tension * 0.1), 0.72, 1.12),
     technique: (s.tech || 'pulse') as Technique,
     dynamics: (s.w >= 0.95 ? 'f' : 'mf') as Dynamics,
     phrasing: 'staccato' as Phrasing,
     params: {
-      attack: 0.008,
-      release: 0.24,
+      attack: 0.006,
+      release: 0.19,
       psybientBassStyle: profile.bassStyle,
     },
   }));
@@ -494,28 +527,28 @@ export function renderDubChordStabs(
   const intervals = chord.chordType === 'minor' ? [0, 3, 7] : [0, 4, 7];
   const events: FractalEvent[] = [];
 
-  const anchorTick = (epoch % 2 === 0) ? 1.5 : 4.5;
+  const anchorTick = [1.5, 4.5, 7.5][((epoch % 3) + 3) % 3];
   const echoes = [0, 2.25, 4.5];
 
   echoes.forEach((delay, echoIdx) => {
     const t = anchorTick + delay;
     if (t >= TICKS_PER_BAR - 0.5) return;
-    const decay = Math.pow(0.56, echoIdx);
+    const decay = Math.pow(0.55, echoIdx);
     const voicing = echoIdx === 2 ? intervals.slice(0, 2) : intervals;
     voicing.forEach(iv => {
       events.push({
         type: 'accompaniment',
         note: root + iv,
         time: t * TICK_TO_BEAT,
-        duration: (echoIdx === 0 ? 0.44 : 0.34) * TICK_TO_BEAT,
-        weight: clamp((0.50 + tension * 0.12) * decay, 0.20, 0.68),
+        duration: (echoIdx === 0 ? 0.34 : 0.24) * TICK_TO_BEAT,
+        weight: clamp((0.52 + tension * 0.12) * decay, 0.20, 0.68),
         technique: 'hit' as Technique,
         dynamics: echoIdx === 0 ? 'mf' : 'p',
         phrasing: 'staccato' as Phrasing,
-        pan: echoIdx === 0 ? -0.45 : (echoIdx === 1 ? 0.48 : -0.32),
+        pan: echoIdx === 0 ? -0.55 : (echoIdx === 1 ? 0.58 : -0.35),
         params: {
-          attack: 0.010,
-          release: 0.40 + echoIdx * 0.16,
+          attack: 0.006,
+          release: 0.24 + echoIdx * 0.12,
           isDubStab: true,
           echoTap: echoIdx,
         },
@@ -612,7 +645,7 @@ export function renderPsybientFallbackMelody(
   const third = isMinor ? 3 : 4;
   const fifth = 7;
   const color = isMinor ? 10 : 9;
-  const archetype = Math.floor(seededRand(seed + phraseIdx * 17, 613) * 4);
+  const archetype = Math.floor(seededRand(seed + phraseIdx * 17, 613) * 6);
 
   type HookStep = { t: number; iv: number; d: number; w: number; tech?: Technique };
   let steps: HookStep[] = [];
@@ -642,11 +675,27 @@ export function renderPsybientFallbackMelody(
         : barIn4 === 2
           ? [{ t: 0, iv: 12, d: 2.4, w: 0.96 }, { t: 6, iv: fifth, d: 2.2, w: 0.88 }]
           : [{ t: 0, iv: third, d: 1.5, w: 0.84 }, { t: 4.5, iv: 0, d: 3.2, w: 0.90 }];
-  } else {
+  } else if (archetype === 3) {
     // 4. Electro Staccato Call: чёткий танцевальный хук на 4 ноты
     steps = barIn4 % 2 === 0
       ? [{ t: 1.5, iv: 0, d: 0.8, w: 0.86 }, { t: 3, iv: third, d: 0.8, w: 0.88 }, { t: 6, iv: fifth, d: 1.2, w: 0.94 }, { t: 9.75, iv: color, d: 1.0, w: 0.90 }]
       : [{ t: 1.5, iv: fifth, d: 0.9, w: 0.90 }, { t: 4.5, iv: third, d: 1.0, w: 0.86 }, { t: 7.5, iv: 0, d: 2.0, w: 0.92 }];
+  } else if (archetype === 4) {
+    // 5. Oh Yeah Punch: тяжёлая синкопированная брасс-перекличка с длинным хвостом
+    steps = barIn4 % 2 === 0
+      ? [{ t: 0, iv: 0, d: 1.8, w: 0.96 }, { t: 6, iv: color, d: 0.9, w: 0.92 }, { t: 7.5, iv: fifth, d: 2.0, w: 0.90 }]
+      : barIn4 === 1
+        ? [{ t: 0, iv: third, d: 1.2, w: 0.88 }, { t: 4.5, iv: 0, d: 1.0, w: 0.90 }, { t: 9, iv: fifth, d: 1.6, w: 0.88 }]
+        : [{ t: 0, iv: 0, d: 0.9, w: 0.94 }, { t: 3, iv: 0, d: 0.9, w: 0.90 }, { t: 6, iv: 12, d: 2.6, w: 0.98 }];
+  } else {
+    // 6. The Race Engine: упругий восьмушечный разгон и резкий стоп в тонику
+    steps = barIn4 === 0
+      ? [{ t: 0, iv: 0, d: 0.7, w: 0.90 }, { t: 1.5, iv: third, d: 0.7, w: 0.86 }, { t: 3, iv: fifth, d: 0.8, w: 0.92 }, { t: 6, iv: color, d: 1.0, w: 0.94 }, { t: 9, iv: fifth, d: 1.2, w: 0.88 }]
+      : barIn4 === 1
+        ? [{ t: 0, iv: 12, d: 0.9, w: 0.96 }, { t: 3, iv: color, d: 0.8, w: 0.90 }, { t: 6, iv: fifth, d: 1.2, w: 0.92 }, { t: 9.75, iv: third, d: 0.9, w: 0.86 }]
+        : barIn4 === 2
+          ? [{ t: 1.5, iv: fifth, d: 0.8, w: 0.90 }, { t: 4.5, iv: color, d: 0.8, w: 0.92 }, { t: 7.5, iv: 12, d: 1.5, w: 0.96 }]
+          : [{ t: 0, iv: third, d: 0.8, w: 0.88 }, { t: 2.25, iv: fifth, d: 0.8, w: 0.90 }, { t: 4.5, iv: 0, d: 2.8, w: 0.96 }];
   }
 
   const phraseMin = Math.min(...steps.map(s => baseRoot + s.iv));
@@ -685,7 +734,7 @@ export function renderPsybientHarmony(
   if (epoch % 2 === 1 && tension < 0.72) return null;
   if (seededRand(seed + epoch, 401) > profile.harmonyChance) return null;
 
-  const timbreIdx = calculateMusiNum(Math.floor(epoch / 4), 29, seed, profile.harmonyTimbres.length);
+  const timbreIdx = Math.floor(seededRand(seed, Math.floor(epoch / 4) * 37 + 409) * profile.harmonyTimbres.length);
   const timbre = profile.harmonyTimbres[timbreIdx];
   let root = chord.rootNote + 12;
   while (root > 64) root -= 12;
